@@ -1,26 +1,36 @@
 # Installs the collector on this machine: writes the configuration to %LOCALAPPDATA%\claude-code-ha\
 # and registers a Scheduled Task (background, no window, starts at boot, no stored password, restarts on failure).
-# Running it again updates the configuration and the task. Needs an elevated PowerShell and Node.js 20+.
+# Running it again updates the configuration and the task. Needs an elevated PowerShell and Node.js 20.1+.
 #
 # Example:
-#   .\scripts\install-task.ps1 -HaUrl 'http://homeassistant.local:8123' -WebhookId '<webhook-id>' -Label 'main'
+#   .\scripts\install-task.ps1 -HaUrl 'http://homeassistant.local:8123' -Label 'main'
 param(
   [Parameter(Mandatory = $true)][string]$HaUrl,
-  [Parameter(Mandatory = $true)][string]$WebhookId,
+  [string]$WebhookId,
   # Short name of this machine; shown on the screen when more than one machine reports.
   [string]$Label = $env:COMPUTERNAME,
   [string]$TaskName = 'ClaudeCodeHA'
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$data = Join-Path $env:LOCALAPPDATA 'claude-code-ha'
+$data = if ($env:CLAUDE_CODE_HA_HOME) { $env:CLAUDE_CODE_HA_HOME } else { Join-Path $env:LOCALAPPDATA 'claude-code-ha' }
 
 $cmdNode = Get-Command node -ErrorAction SilentlyContinue
-if (-not $cmdNode) { throw 'Node.js not found. Install Node.js 20 or newer (https://nodejs.org) and run again.' }
+if (-not $cmdNode) { throw 'Node.js not found. Install Node.js 20.1 or newer (https://nodejs.org) and run again.' }
 $node = $cmdNode.Source
 
 New-Item -ItemType Directory -Force -Path $data | Out-Null
+if (-not $WebhookId) {
+  $secret = Read-Host 'Home Assistant webhook ID' -AsSecureString
+  $WebhookId = [System.Net.NetworkCredential]::new('', $secret).Password
+}
+if ([string]::IsNullOrWhiteSpace($WebhookId)) { throw 'Missing webhook ID.' }
 $config = [ordered]@{ haUrl = $HaUrl.TrimEnd('/'); webhookId = $WebhookId.Trim(); label = $Label }
+$previous = Join-Path $data 'config.json'
+if (Test-Path -LiteralPath $previous) {
+  $old = Get-Content -LiteralPath $previous -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($null -ne $old.claudeContextWindow) { $config.claudeContextWindow = $old.claudeContextWindow }
+}
 [IO.File]::WriteAllText((Join-Path $data 'config.json'), ($config | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
 
 # One cycle before registering: shows right away if Home Assistant does not answer.
@@ -41,9 +51,9 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
   Stop-ScheduledTask -TaskName $TaskName
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
 }
-Register-ScheduledTask -TaskName $TaskName -Description 'Sends Claude Code activity to Home Assistant' `
+Register-ScheduledTask -TaskName $TaskName -Description 'Sends Claude Code and Codex activity to Home Assistant' `
   -Action $action -Trigger $triggers -Principal $principal -Settings $settings | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 Start-Sleep -Seconds 5
 Get-ScheduledTask -TaskName $TaskName | Select-Object TaskName, State
-Write-Host "Machine: $Label | Home Assistant: $($config.haUrl)"
+Write-Host "Machine: $Label | Task: $TaskName"

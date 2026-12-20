@@ -1,203 +1,94 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareScreen, combineSensors, compact, hoursOfDay, modelFamily } from '../ha/www/claude-code.js';
+import { prepareScreen, quotaWindows, remaining, modelFamily } from '../ha/www/claude-code.js';
 
-const TZ = 'America/Sao_Paulo';
-// Monday 2026-11-23 16:50 in Sao Paulo
-const NOW = new Date('2026-11-23T19:50:00Z');
+const now = new Date('2026-12-20T01:30:00Z');
+const stamp = seconds => new Date(+now - seconds * 1000).toISOString();
+const timeZone = 'America/Sao_Paulo';
+const screen = (...sensors) => prepareScreen(sensors, now, timeZone);
+const row = (model, seconds, effort = 'high', ctx = 500) =>
+  ({ model, effort, last: stamp(seconds), ctx, window: 200000, state: 'working' });
+const sensor = (machine, sessions, data = {}, age = 0) => ({
+  attributes: { machine, sessions, sent_at: stamp(age), today: { day: '2026-12-19', ...data } },
+});
+const weekly = { minutes: 10080, pct: 19, resets_at: stamp(-86400) };
 
-const S = (o) => ({ project: 'my-project', title: 'Dashboard work', model: 'Opus 5.5', state: 'working',
-  text: 'running command', ctx: 191002, last: '2026-11-23T19:49:00Z', ...o });
-const sensor = (attrs = {}) => ({ state: '1', attributes: { sent_at: '2026-11-23T19:49:30Z', sessions: [], ...attrs } });
-const M = (machine, attrs) => sensor({ machine, ...attrs });
-const TODAY = (n) => ({ sessions: n, messages: n * 10, outputTokens: n * 1000, day: '2026-11-23' });
-
-test('compact numbers', () => {
-  assert.deepEqual([950, 191002, 1_234_567, 'x'].map(compact), ['950', '191k', '1.2M', '0']);
+test('a missing or unavailable entity never looks live', () => {
+  assert.equal(screen().connected, false);
+  assert.equal(screen({state:'unavailable',attributes:{}}).online, false);
+  assert.deepEqual(screen(sensor('A', [row('Opus', 1)], {}, 181)).visible, []);
 });
 
-test('model family picks the colour: opus, sonnet, haiku, fable; anything else is other', () => {
-  assert.deepEqual(['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2', 'claude-opus-5-5', '', null, 'gpt-5'].map(modelFamily),
-    ['opus', 'sonnet', 'haiku', 'fable', 'opus', 'other', 'other', 'other']);
-  assert.equal(prepareScreen(sensor({ sessions: [S({ model: 'Sonnet 5.5' })] }), NOW, TZ).sessions[0].family, 'sonnet');
+test('one model across machines keeps each distinct effort and the newest context', () => {
+  const first = sensor('Desktop', [row('Opus', 3, 'xhigh'), row('Opus', 5, 'xhigh')]);
+  const second = sensor('Laptop', JSON.stringify([row('Opus', 2, 'medium', 1200)]));
+  const { visible } = screen(first, second);
+  assert.equal(visible.length, 1);
+  assert.equal(visible[0].ctx, 1200);
+  assert.deepEqual(visible[0].efforts, [
+    { key:'xhigh', level:4, machine:'Desktop' }, { key:'medium', level:2, machine:'Laptop' },
+  ]);
 });
 
-test('session effort with a level from 1 to 5; missing or unknown is null', () => {
-  const t = prepareScreen(sensor({ sessions: ['low', 'medium', 'high', 'xhigh', 'max', 'turbo', undefined].map((effort) => S({ effort })) }), NOW, TZ);
-  assert.deepEqual(t.sessions.map((s) => s.effort), [{ text: 'low', level: 1 }, { text: 'medium', level: 2 },
-    { text: 'high', level: 3 }, { text: 'extra high', level: 4 }, { text: 'max', level: 5 }, null, null]);
+test('only the three most recent active models are visible, with a stable display order', () => {
+  const a = sensor('A', [row('Opus', 1),row('Fable', 6),row('Sonnet', 10),row('Opus', 12)],
+    { codex: { active:[row('GPT', 4)] } });
+  assert.deepEqual(screen(a).visible.map(m => m.name), ['Fable','Opus','GPT']);
 });
 
-test('no sensor yet', () => {
-  const t = prepareScreen(null, NOW, TZ);
-  assert.equal(t.notice, 'waiting for the first data');
-  assert.deepEqual(t.sessions, []);
+test('a recent model is labelled as historical and does not crowd out active work', () => {
+  const a = sensor('A', [{ ...row('Fable', 1),state:'waiting' },row('Haiku', 901)],
+    { latest:row('Opus', 31), codex: { active:[row('GPT', 181)] } });
+  assert.equal(screen(a).visible.length, 1);
+  assert.equal(screen(a).visible[0].active, false);
+  assert.equal(screen(a).visible[0].name, 'Opus');
+  const b = sensor('B', [], { codex:{ active:[row('A', 33),row('B', 50),row('C', 100)] } });
+  assert.ok(screen(a,b).visible.every(m => m.active));
 });
 
-test('sessions: context in k, amber from 200k, red from 500k, percent of 1M', () => {
-  const t = prepareScreen(sensor({ sessions: [S(), S({ ctx: 200000 }), S({ ctx: 500000 }), S({ ctx: 1_234_567 })] }), NOW, TZ);
-  assert.deepEqual(t.sessions.map((s) => [s.ctxText, s.ctxColor, s.ctxPct]),
-    [['191k', 'ok', 19], ['200k', 'warn', 20], ['500k', 'bad', 50], ['1.2M', 'bad', 100]]);
-  assert.equal(t.sessions[0].text, 'running command');
+test('local day, chart and offline machines use the requested zone', () => {
+  const a = sensor('A', [], { byHour:[7,2], codex:{byHour:[1,2]} });
+  const b = sensor('B', [], { byHour:[2,3] }, 800);
+  const c = sensor('C', [], { day:'2026-12-18',byHour:[800] });
+  a.attributes.today = JSON.stringify(a.attributes.today);
+  const view = screen(a,b,c);
+  assert.equal(view.hour,22);
+  assert.deepEqual(view.hours.slice(0,2),[10,7]);
+  assert.equal(view.hours.length,24);
+  assert.equal(prepareScreen([b],now,'UTC').hours[0],0);
 });
 
-test('a working session quiet for over 15 min disappears', () => {
-  const t = prepareScreen(sensor({ sessions: [S({ last: '2026-11-23T19:34:00Z' })] }), NOW, TZ);
-  assert.deepEqual(t.sessions, []);
+test('one newest quota per provider, without adding percentages from different PCs', () => {
+  const a = sensor('A', [], { limits:[weekly], updatedAt:stamp(30) });
+  const b = sensor('B', [], { limits:[{...weekly,pct:44}],updatedAt:stamp(5) });
+  assert.deepEqual(screen(a,b).providers[0].limits.map(l => l.pct), [44]);
 });
 
-test('a session waiting for 40 min stays in the list (up to 60)', () => {
-  const t = prepareScreen(sensor({ sessions: [S({ state: 'waiting', last: '2026-11-23T19:10:00Z' })] }), NOW, TZ);
-  assert.equal(t.sessions.length, 1);
+test('family limits only accompany that family and the main weekly window comes first', () => {
+  const source = { updatedAt:stamp(0), limits:[{minutes:300,pct:5},{...weekly,family:'Fable'},weekly] };
+  const limits = quotaWindows(source, ['Fable 5.2'], now);
+  assert.deepEqual(limits.map(l=>l.minutes),[10080,300,10080]);
+  assert.equal(limits[0].elapsed,86);
+  assert.equal(remaining(limits[0].left),'1d 0h');
+  assert.equal(quotaWindows(source, ['Opus'], now).length,2);
+  assert.equal(modelFamily('Haiku 4.5'),'haiku');
+  assert.equal(modelFamily('unknown'),'other');
 });
 
-test('today is formatted', () => {
-  const t = prepareScreen(sensor({ today: { sessions: 8, messages: 2020, outputTokens: 1536163, day: '2026-11-23' } }), NOW, TZ);
-  assert.deepEqual(t.today, { sessions: '8', messages: '2,020', tokens: '1.5M', hours: [] });
+test('expired, stale and missing percentages stay distinct from real zero', () => {
+  const limits = [{...weekly,resets_at:stamp(1)}, {...weekly,pct:null}, {...weekly,pct:0}];
+  const rows = quotaWindows({updatedAt: stamp(601), limits}, [], now);
+  assert.ok(rows.every(l => l.stale));
+  assert.equal(rows[0].expired,true);
+  assert.deepEqual(rows.map(l=>l.pct), [null,null,0]);
+  assert.equal(remaining(61),'1h01');
+  assert.equal(remaining(45),'45 min');
 });
 
-test('today from another day is hidden', () => {
-  const t = prepareScreen(sensor({ today: { ...TODAY(1), day: '2026-11-22' } }), NOW, TZ);
-  assert.equal(t.today, null);
-});
-
-test('collector silent for over 3 min: hides Now and Today and warns', () => {
-  const t = prepareScreen(sensor({ sent_at: '2026-11-23T19:46:30Z', sessions: [S()], today: TODAY(1) }), NOW, TZ);
-  assert.deepEqual(t.sessions, []);
-  assert.equal(t.today, null);
-  assert.equal(t.notice, 'collector stopped since 16:46');
-});
-
-test('recent collector: no notice', () => {
-  const t = prepareScreen(sensor({ sessions: [S()] }), NOW, TZ);
-  assert.equal(t.notice, null);
-  assert.equal(t.sessions.length, 1);
-});
-
-test('session without project falls back to the title, then to "session"', () => {
-  const t = prepareScreen(sensor({ sessions: [S({ project: null }), S({ project: null, title: null })] }), NOW, TZ);
-  assert.deepEqual(t.sessions.map((s) => s.project), ['Dashboard work', 'session']);
-});
-
-test('waiting: counts sessions and shows the oldest', () => {
-  const t = prepareScreen(sensor({ sessions: [
-    S({ state: 'waiting', project: 'a', last: '2026-11-23T19:44:00Z' }),
-    S({ state: 'working', project: 'b' }),
-    S({ state: 'waiting', project: 'c', last: '2026-11-23T19:20:00Z' }),
-  ] }), NOW, TZ);
-  assert.deepEqual(t.waiting, { count: 2, title: '2 sessions waiting for you', detail: 'c · 30 min ago' });
-});
-
-test('waiting: singular, and null when nothing is waiting', () => {
-  const one = prepareScreen(sensor({ sessions: [S({ state: 'waiting', project: 'a', last: '2026-11-23T19:49:30Z' })] }), NOW, TZ);
-  assert.deepEqual(one.waiting, { count: 1, title: '1 session waiting for you', detail: 'a · now' });
-  assert.equal(prepareScreen(sensor({ sessions: [S()] }), NOW, TZ).waiting, null);
-});
-
-test('status ok is not shown', () => {
-  const t = prepareScreen(sensor({ status: { level: 'ok', incidents: [], degraded: [] } }), NOW, TZ);
-  assert.equal(t.status, null);
-});
-
-test('status with an incident shows the first one and its state', () => {
-  const t = prepareScreen(sensor({ status: { level: 'major', incidents: [{ name: 'Elevated errors', state: 'investigating' }], degraded: [{ name: 'API', status: 'down' }] } }), NOW, TZ);
-  assert.deepEqual(t.status, { color: 'bad', short: 'API down · 1 incident', title: 'Elevated errors', detail: 'investigating · API down' });
-});
-
-test('status with only a slow component', () => {
-  const t = prepareScreen(sensor({ status: { level: 'partial', incidents: [], degraded: [{ name: 'Claude Code', status: 'slow' }] } }), NOW, TZ);
-  assert.deepEqual(t.status, { color: 'warn', short: 'Claude Code slow', title: 'Claude Code slow', detail: 'status.claude.com' });
-});
-
-test('attributes delivered as JSON strings also work', () => {
-  const t = prepareScreen(sensor({ sessions: JSON.stringify([S()]), today: JSON.stringify(TODAY(2)) }), NOW, TZ);
-  assert.equal(t.sessions.length, 1);
-  assert.equal(t.today.sessions, '2');
-});
-
-test('combine: sessions of live machines together, labeled, most recent first', () => {
-  const c = combineSensors([
-    M('main', { sessions: [S({ project: 'a', last: '2026-11-23T19:40:00Z' })], today: TODAY(2) }),
-    M('laptop', { sessions: [S({ project: 'b', last: '2026-11-23T19:48:00Z' })], today: TODAY(3) }),
-  ], NOW, TZ);
-  assert.deepEqual(c.attributes.sessions.map((s) => [s.project, s.machine]), [['b', 'laptop'], ['a', 'main']]);
-  const { byHour, ...today } = c.attributes.today;
-  assert.deepEqual(today, { sessions: 5, messages: 50, outputTokens: 5000, day: '2026-11-23' });
-  assert.deepEqual(byHour, new Array(24).fill(0));
-});
-
-test('combine: output tokens per hour add up hour by hour across machines', () => {
-  const bh = (h, v) => Object.assign(new Array(24).fill(0), { [h]: v });
-  const c = combineSensors([M('main', { today: { ...TODAY(1), byHour: bh(10, 100) } }), M('laptop', { today: { ...TODAY(1), byHour: bh(10, 50) } })], NOW, TZ);
-  assert.equal(c.attributes.today.byHour[10], 150);
-});
-
-test('combine: machines with online/offline, only when there is more than one', () => {
-  const c = combineSensors([M('main'), M('laptop', { sent_at: '2026-11-23T18:00:00Z' })], NOW, TZ);
-  assert.deepEqual(c.attributes.machines, [{ name: 'laptop', online: false }, { name: 'main', online: true }]);
-  assert.deepEqual(combineSensors([M('main')], NOW, TZ).attributes.machines, []);
-});
-
-test('hoursOfDay: height relative to the peak, current hour marked, future blank', () => {
-  const v = Object.assign(new Array(24).fill(0), { 9: 50, 10: 200, 11: 100 });
-  assert.deepEqual(hoursOfDay(v, 11).slice(9, 13),
-    [{ height: 25, when: 'past' }, { height: 100, when: 'past' }, { height: 50, when: 'now' }, { height: 0, when: 'future' }]);
-  assert.deepEqual(hoursOfDay([1, 2], 3), []);
-});
-
-test('today: output tokens per hour become bars in the page time zone', () => {
-  const byHour = Object.assign(new Array(24).fill(0), { 16: 10 });
-  const t = prepareScreen(sensor({ today: { ...TODAY(1), byHour } }), NOW, TZ);
-  assert.equal(t.today.hours.length, 24);
-  assert.deepEqual(t.today.hours[16], { height: 100, when: 'now' });
-});
-
-test('counts of sessions by state', () => {
-  const t = prepareScreen(sensor({ sessions: [S(), S(), S({ state: 'waiting' }), S({ state: 'idle' })] }), NOW, TZ);
-  assert.deepEqual(t.counts, { working: 2, waiting: 1 });
-});
-
-test('combine: a stopped (switched off) machine disappears; its Today still adds up', () => {
-  const c = combineSensors([
-    M('main', { sessions: [S({ project: 'a' })], today: TODAY(2) }),
-    M('laptop', { sent_at: '2026-11-23T18:00:00Z', sessions: [S({ project: 'b' })], today: TODAY(3) }),
-  ], NOW, TZ);
-  assert.deepEqual(c.attributes.sessions.map((s) => s.project), ['a']);
-  assert.equal(c.attributes.today.sessions, 5);
-  assert.equal(c.attributes.sent_at, '2026-11-23T19:49:30Z');
-});
-
-test('combine: Today from another day does not add up', () => {
-  const c = combineSensors([M('main', { today: TODAY(2) }), M('laptop', { today: { ...TODAY(3), day: '2026-11-22' } })], NOW, TZ);
-  assert.equal(c.attributes.today.sessions, 2);
-});
-
-test('combine: all stopped keeps the latest sent_at (becomes the on-screen notice)', () => {
-  const c = combineSensors([
-    M('main', { sent_at: '2026-11-23T18:00:00Z' }), M('laptop', { sent_at: '2026-11-23T18:30:00Z' }),
-  ], NOW, TZ);
-  assert.equal(prepareScreen(c, NOW, TZ).notice, 'collector stopped since 15:30');
-});
-
-test('combine: a single machine keeps session labels empty', () => {
-  const c = combineSensors([M('main', { sessions: [S()] })], NOW, TZ);
-  assert.equal(prepareScreen(c, NOW, TZ).sessions[0].machine, '');
-});
-
-test('screen: with two live machines, each session carries its machine label', () => {
-  const c = combineSensors([M('main', { sessions: [S()] }), M('laptop', { sessions: [S()] })], NOW, TZ);
-  assert.deepEqual(prepareScreen(c, NOW, TZ).sessions.map((s) => s.machine).sort(), ['laptop', 'main']);
-});
-
-test('combine: status from the machine that reported last', () => {
-  const c = combineSensors([
-    M('main', { sent_at: '2026-11-23T19:49:00Z', status: { level: 'ok', incidents: [], degraded: [] } }),
-    M('laptop', { sent_at: '2026-11-23T19:49:40Z', status: { level: 'partial', incidents: [], degraded: [{ name: 'API', status: 'slow' }] } }),
-  ], NOW, TZ);
-  assert.equal(c.attributes.status.level, 'partial');
-});
-
-test('combine: empty list or null sensors', () => {
-  assert.equal(combineSensors([], NOW), null);
-  assert.equal(combineSensors([null, undefined], NOW), null);
+test('weather expires after an hour', () => {
+  const weather = {city:'Lisbon',celsius:20,code:1,time:stamp(60)};
+  const s = sensor('A',[],{weather});
+  assert.equal(screen(s).weather.city, 'Lisbon');
+  weather.time = stamp(3601);
+  assert.equal(screen(s).weather, undefined);
 });

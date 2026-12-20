@@ -1,23 +1,17 @@
-# Option B: a plain Lovelace markdown card, no custom page. Paste into a dashboard's raw configuration
-# editor. Replace sensor.claude_code_main with your machine's sensor.
+# Optional Markdown card. Change the entity ID for your machine.
 type: markdown
-title: Claude Code
-content: >
+title: Claude Code & Codex
+content: |
   {% set e = 'sensor.claude_code_main' %}
-  {% set today = state_attr(e, 'today') %}
-  {% set status = state_attr(e, 'status') %}
-  **{{ states(e) }}** working now, last report {{ state_attr(e, 'sent_at') }}
+  {% set today = state_attr(e, 'today') or {} %}
+  {% set codex = today.get('codex') or {} %}
+  {% for name, data in [('Claude', today), ('Codex', codex)] %}
+  **{{ name }}** · {{ data.get('byHour', []) | sum }} output tokens today
+  {% for limit in data.get('limits', []) %}
+  - {{ limit.get('family', name) }} {{ limit.minutes // 60 }}h · {{ limit.pct }}%{% if limit.resets_at %} · {{ as_local(as_datetime(limit.resets_at)).strftime('%a %H:%M') }}{% endif %}
 
-  {% for s in state_attr(e, 'sessions') or [] %}
-  - {{ s.project }} · {{ s.model }} · {{ s.text }} · context {{ (s.ctx / 1000) | round(0) }}k
   {% endfor %}
-
-  Today: {{ today.sessions if today else 0 }} sessions,
-  {{ today.messages if today else 0 }} messages,
-  {{ today.outputTokens if today else 0 }} output tokens
-
-  {% if status and status.level != 'ok' %}
-  Anthropic status: **{{ status.level }}**
-  {% for i in status.incidents %}- {{ i.name }} ({{ i.state }})
   {% endfor %}
-  {% endif %}
+  {% for item in ((state_attr(e, 'sessions') or []) + codex.get('active', [])) %}
+  - {{ item.model or 'Unknown model' }} · {{ item.effort or '—' }}
+  {% endfor %}

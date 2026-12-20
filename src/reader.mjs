@@ -5,7 +5,7 @@
 import { open, readdir, stat } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { join, relative, sep, basename } from 'node:path';
-import { newSession, applyLine, summarize, todayStats, localDay, WAITING_WINDOW_MS } from './activity.mjs';
+import { newSession, applyLine, modelName, summarize, todayStats, localDay, WAITING_WINDOW_MS } from './activity.mjs';
 
 const CHUNK = 4 * 1024 * 1024;
 const RECENT_MS = 2 * 60_000;
@@ -16,6 +16,18 @@ export class TranscriptReader {
     this.root = root;
     this.files = new Map(); // path -> { offset, rest: Buffer, session }
     this.queue = new Map(); // path -> read in progress
+  }
+
+  apply(session, line) { applyLine(session, line); }
+
+  latestModel() {
+    let latest;
+    for (const { session } of this.files.values()) {
+      if (session.model && session.last > (latest?.last ?? 0)) latest = session;
+    }
+    if (!latest) return null;
+    const { model, effort, ctx, window, last } = latest;
+    return { model: modelName(model), effort, ctx, window, last: new Date(last).toISOString() };
   }
 
   accepts(path) {
@@ -59,7 +71,7 @@ export class TranscriptReader {
         f.rest = Buffer.from(joined.subarray(end + 1));
         for (const text of joined.subarray(0, end).toString('utf8').split('\n')) {
           if (!text) continue;
-          try { applyLine(f.session, JSON.parse(text)); } catch { /* broken line */ }
+          try { this.apply(f.session, JSON.parse(text)); } catch { /* broken line */ }
         }
       }
     } finally { await fh.close(); }

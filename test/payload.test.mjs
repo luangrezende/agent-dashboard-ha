@@ -2,25 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPayload, MAX_SESSIONS } from '../src/payload.mjs';
 
-const S = (state, i = 0) => ({ project: `p${i}`, state, text: '', ctx: 0, last: '2026-11-23T19:49:00Z' });
-const NOW = new Date('2026-11-23T19:50:00Z');
-const TODAY = { sessions: 1, messages: 2, outputTokens: 3 };
-
-test('state counts sessions working now', () => {
-  const p = buildPayload({ label: 'main', version: '1', sessions: [S('working'), S('waiting'), S('working'), S('idle')], today: TODAY, status: null, now: NOW });
-  assert.equal(p.state, 2);
-  assert.equal(p.machine, 'main');
+test('outbound Claude rows exclude projects, titles, tool descriptions and inactive work', () => {
+  const row = { state: 'working', project: 'PRIVATE', title: 'PRIVATE', text: 'PRIVATE', model: 'Opus', ctx: 1 };
+  const report = buildPayload({
+    sessions: [row, { ...row, state: 'waiting' }], today: {}, label: 'desktop',
+    codex: { active: [{ model: 'GPT' }] }, claudeWindow: 200000, latest: row,
+  });
+  assert.equal(report.state, 2);
+  assert.equal(report.sessions.length, 1);
+  assert.equal(report.today.latest.window, 200000);
+  assert.equal(JSON.stringify(report).includes('PRIVATE'), false);
+  assert.match(report.today.day, /^\d{4}-\d{2}-\d{2}$/);
 });
 
-test('sessions are capped and today carries the local day', () => {
-  const many = Array.from({ length: MAX_SESSIONS + 5 }, (_, i) => S('idle', i));
-  const p = buildPayload({ label: 'm', version: '1', sessions: many, today: TODAY, status: { level: 'ok' }, now: NOW });
-  assert.equal(p.sessions.length, MAX_SESSIONS);
-  assert.match(p.today.day, /^\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual(p.status, { level: 'ok' });
-});
-
-test('payload has no fields beyond the documented ones', () => {
-  const p = buildPayload({ label: 'm', version: '1', sessions: [], today: TODAY, status: null, now: NOW });
-  assert.deepEqual(Object.keys(p).sort(), ['machine', 'sessions', 'state', 'status', 'today', 'version']);
+test('the row limit does not change the sensor count', () => {
+  const sessions = Array(MAX_SESSIONS + 1).fill({ state: 'working' });
+  const report = buildPayload({ sessions });
+  assert.equal(report.state, sessions.length);
+  assert.equal(report.sessions.length, MAX_SESSIONS);
+  assert.equal(report.status, null);
 });

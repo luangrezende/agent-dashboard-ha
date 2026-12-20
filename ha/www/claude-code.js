@@ -1,174 +1,111 @@
-// Screen logic for claude-code.html. No DOM access: it also runs under Node for the tests.
-
-const SESSION_ACTIVE_MS = 15 * 60 * 1000;
-const SESSION_WAITING_MS = 60 * 60 * 1000;
-// The collector resends every 60 s; no report for over 3 min means it stopped.
-const COLLECTOR_STOPPED_MS = 3 * 60 * 1000;
-const CTX_WARNING = 200_000;
-const CTX_HIGH = 500_000;
-const CTX_WINDOW = 1_000_000;
-
-const parts = (d, tz) => {
-  const f = new Intl.DateTimeFormat('en-GB', {
-    timeZone: tz, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  });
-  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
-  return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}`, hour: Number(p.hour) };
+const MIN = 60_000;
+const levels = new Map(Object.entries({ none: 0, minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 5, auto: 0 }));
+const fresh = (iso, now, minutes) => Math.abs(now - Date.parse(iso)) <= minutes * MIN;
+const parse = v => {
+  if (typeof v !== 'string') return v;
+  try { return JSON.parse(v); } catch { return null; }
 };
-
-export function compact(n) {
-  const v = Number(n) || 0;
-  if (v < 1000) return String(Math.round(v));
-  if (v < 1e6) return `${Math.round(v / 1e3)}k`;
-  return `${(v / 1e6).toFixed(1)}M`;
-}
-
-const asList = (v) => {
-  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return []; } }
-  return Array.isArray(v) ? v : [];
-};
-
-const asObject = (v) => {
-  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return null; } }
-  return v && typeof v === 'object' ? v : null;
-};
-const ms = (iso) => (iso ? Date.parse(iso) || 0 : 0);
-
-// Merges the sensors of several machines (sensor.claude_code_<label>) into one.
-// Sessions: only machines that reported recently. Today: sum over all machines (a machine that was
-// switched off still counts what it did today). Status: from the machine that reported last.
-export function combineSensors(sensors, now = new Date(), tz) {
-  const valid = (sensors ?? []).filter((s) => s?.attributes);
-  if (!valid.length) return null;
-  const attrs = valid.map((s) => s.attributes);
-
-  const alive = attrs.filter((a) => !a.sent_at || now - ms(a.sent_at) <= COLLECTOR_STOPPED_MS);
-  const sessions = alive
-    .flatMap((a) => asList(a.sessions).map((s) => ({ ...s, machine: a.machine ?? '' })))
-    .sort((x, y) => ms(y.last) - ms(x.last));
-
-  const todayKey = parts(now, tz).day;
-  const days = attrs.map((a) => asObject(a.today)).filter((h) => h && (!h.day || h.day === todayKey));
-  const today = days.length ? days.reduce((t, h) => ({
-    sessions: t.sessions + (Number(h.sessions) || 0), messages: t.messages + (Number(h.messages) || 0),
-    outputTokens: t.outputTokens + (Number(h.outputTokens) || 0), day: todayKey,
-    byHour: t.byHour.map((v, i) => v + (Number(asList(h.byHour)[i]) || 0)),
-  }), { sessions: 0, messages: 0, outputTokens: 0, day: todayKey, byHour: new Array(24).fill(0) }) : null;
-
-  const sentAt = (alive.length ? alive : attrs).map((a) => a.sent_at).filter(Boolean)
-    .sort((x, y) => ms(y) - ms(x))[0] ?? null;
-
-  const withStatus = attrs.filter((a) => asObject(a.status));
-  const status = withStatus.length
-    ? asObject(withStatus.reduce((x, y) => (ms(y.sent_at) > ms(x.sent_at) ? y : x)).status) : null;
-
-  return {
-    attributes: {
-      sessions, today, status, sent_at: sentAt, multiMachine: new Set(alive.map((a) => a.machine ?? '')).size > 1,
-      machines: attrs.length > 1
-        ? attrs.map((a) => ({ name: a.machine ?? '', online: alive.includes(a) })).sort((x, y) => x.name.localeCompare(y.name))
-        : [],
-    },
-  };
-}
-
-function prepareWaiting(sessions, now) {
-  const waiting = asList(sessions).filter((s) => s?.state === 'waiting' && now - ms(s.last) <= SESSION_WAITING_MS);
-  if (!waiting.length) return null;
-  const oldest = waiting.reduce((x, y) => (ms(y.last) < ms(x.last) ? y : x));
-  const min = Math.floor((now - ms(oldest.last)) / 60_000);
-  return {
-    count: waiting.length,
-    title: `${waiting.length} ${waiting.length === 1 ? 'session' : 'sessions'} waiting for you`,
-    detail: `${oldest.project || oldest.title || 'session'} · ${min < 1 ? 'now' : `${min} min ago`}`,
-  };
-}
-
-function prepareStatus(st) {
-  st = asObject(st);
-  if (!st || !st.level || st.level === 'ok') return null;
-  const color = st.level === 'major' ? 'bad' : 'warn';
-  const incidents = asList(st.incidents);
-  const degraded = asList(st.degraded).map((d) => `${d.name} ${d.status}`);
-  const short = [...degraded, incidents.length ? `${incidents.length} ${incidents.length === 1 ? 'incident' : 'incidents'}` : ''].filter(Boolean).join(' · ');
-  if (incidents.length) return { color, short, title: incidents[0].name, detail: [incidents[0].state, ...degraded].filter(Boolean).join(' · ') };
-  if (degraded.length) return { color, short, title: degraded.join(', '), detail: 'status.claude.com' };
-  return null;
-}
-
-function ctxColor(ctx) {
-  const n = Number(ctx) || 0;
-  if (n >= CTX_HIGH) return 'bad';
-  return n >= CTX_WARNING ? 'warn' : 'ok';
-}
+const list = v => Array.isArray(v) ? v : [];
+const dayKey = (date, timeZone) => date.toLocaleDateString('sv-SE', { timeZone });
+const byLatest = (a, b) => Date.parse(b.last) - Date.parse(a.last);
 
 export function modelFamily(name) {
-  const m = /(opus|sonnet|haiku|fable)/i.exec(String(name ?? ''));
-  return m ? m[1].toLowerCase() : 'other';
+  return /opus|sonnet|haiku|fable/i.exec(name ?? '')?.[0].toLowerCase() ?? 'other';
 }
 
-const EFFORTS = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max' };
-
-function effortOf(e) {
-  const text = EFFORTS[e];
-  return text ? { text, level: Object.keys(EFFORTS).indexOf(e) + 1 } : null;
+export function quotaWindows(source, names, now) {
+  const stale = !fresh(source?.updatedAt, now, 10);
+  return list(source?.limits).filter(l => l && Number.isFinite(l.minutes) && l.minutes > 0 &&
+    (!l.family || names.some(name => modelFamily(name) === String(l.family).toLowerCase())))
+    .sort((a,b) => Number(!!a.family) - Number(!!b.family) || b.minutes - a.minutes)
+    .map(l => {
+      const end = Date.parse(l.resets_at);
+      const expired = end <= now;
+      const left = end > now ? Math.max(1, Math.round((end - now) / MIN)) : null;
+      const pct = expired || !Number.isFinite(l.pct) ? null : Math.max(0, Math.min(l.pct, 100));
+      const elapsed = left ? Math.max(0, Math.round(100 * (1 - left / l.minutes))) : null;
+      return { family: l.family, minutes: l.minutes, pct, stale, expired, left, elapsed,
+        reset: Number.isFinite(end) ? new Date(Math.round(end / MIN) * MIN) : null };
+    });
 }
 
-function prepareSessions(sessions, now, multiMachine) {
-  return asList(sessions)
-    .filter((s) => s && now - new Date(s.last) <= (s.state === 'waiting' ? SESSION_WAITING_MS : SESSION_ACTIVE_MS))
-    .map((s) => ({
-      machine: multiMachine ? (s.machine ?? '') : '',
-      project: s.project || s.title || 'session', title: s.title ?? '', model: s.model ?? '', state: s.state, text: s.text ?? '',
-      family: modelFamily(s.model), effort: effortOf(s.effort),
-      ctxText: compact(s.ctx), ctxColor: ctxColor(s.ctx),
-      ctxPct: Math.min(100, Math.round(((Number(s.ctx) || 0) / CTX_WINDOW) * 100)),
-    }));
+export function remaining(minutes) {
+  if (!minutes) return '';
+  if (minutes < 60) return minutes + ' min';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + 'h' + String(minutes % 60).padStart(2, '0');
+  return Math.floor(hours / 24) + 'd ' + hours % 24 + 'h';
 }
 
-// Bars of output tokens per hour: height relative to the busiest hour; hours still to come stay blank.
-export function hoursOfDay(byHour, currentHour) {
-  const v = asList(byHour);
-  if (v.length !== 24) return [];
-  const max = Math.max(...v.map((x) => Number(x) || 0));
-  return v.map((x, i) => ({
-    height: max > 0 ? Math.round(((Number(x) || 0) / max) * 100) : 0,
-    when: i < currentHour ? 'past' : i === currentHour ? 'now' : 'future',
-  }));
-}
-
-function prepareToday(h, todayKey, currentHour) {
-  h = asObject(h);
-  if (!h) return null;
-  if (h.day && h.day !== todayKey) return null;
-  return {
-    sessions: String(h.sessions ?? 0),
-    messages: (Number(h.messages) || 0).toLocaleString('en-US'),
-    tokens: compact(h.outputTokens),
-    hours: hoursOfDay(h.byHour, currentHour),
-  };
-}
-
-export function prepareScreen(sensor, now = new Date(), tz) {
-  const a = sensor?.attributes;
-  const empty = { sessions: [], today: null, waiting: null, status: null, counts: { working: 0, waiting: 0 } };
-  if (!a) return { ...empty, machines: [], notice: 'waiting for the first data' };
-  const machines = asList(a.machines);
-  const sent = a.sent_at ? new Date(a.sent_at) : null;
-  if (sent && now - sent > COLLECTOR_STOPPED_MS) {
-    return { ...empty, machines, notice: `collector stopped since ${parts(sent, tz).time}` };
+function groupModels(provider, active, latest) {
+  const groups = new Map();
+  // Keep the most recent context. Independent context windows cannot be summed.
+  for (const row of active.sort(byLatest)) {
+    if (!groups.has(row.model)) groups.set(row.model, []);
+    groups.get(row.model).push(row);
   }
-  const sessions = prepareSessions(a.sessions, now, Boolean(a.multiMachine));
-  const counts = { working: 0, waiting: 0 };
-  for (const s of sessions) if (s.state in counts) counts[s.state] += 1;
-  const nowParts = parts(now, tz);
-  return {
-    sessions,
-    counts,
-    machines,
-    today: prepareToday(a.today, nowParts.day, nowParts.hour),
-    waiting: prepareWaiting(a.sessions, now),
-    status: prepareStatus(a.status),
-    notice: null,
-  };
+  if (!groups.size && latest) groups.set(latest.model, [latest]);
+  const result = [];
+  for (const [name, rows] of groups) {
+    const byEffort = new Map();
+    for (const { effort, machine } of rows) {
+      if (!levels.has(effort)) continue;
+      if (!byEffort.has(effort)) byEffort.set(effort, new Set());
+      if (machine) byEffort.get(effort).add(machine);
+    }
+    const efforts = [...byEffort].map(([key, machines]) => ({
+      key, level: levels.get(key), machine: [...machines].sort().join(' / '),
+    })).sort((a,b) => a.machine.localeCompare(b.machine) || a.level - b.level);
+    const { ctx, window, last } = rows[0];
+    result.push({ name, provider, efforts, last, active: active.length > 0,
+      ctx: Number.isFinite(ctx) && ctx > 0 ? ctx : null,
+      window: Number.isFinite(window) && window > 0 ? window : null });
+  }
+  return result;
+}
+
+function summarize(provider, sources, now, today) {
+  const byHour = Array(24).fill(0);
+  const active = [];
+  let latest, quota;
+  for (const { attrs, data, live, day } of sources) {
+    const claude = provider === 'Claude';
+    const stats = claude ? data : data.codex;
+    if (day === today) list(stats?.byHour).slice(0,24).forEach((n,i) => {
+      if (Number.isFinite(n) && n >= 0) byHour[i] += n;
+    });
+    if (list(stats?.limits).length && Number.isFinite(Date.parse(stats.updatedAt)) &&
+        (!quota || Date.parse(stats.updatedAt) > Date.parse(quota.updatedAt))) quota = stats;
+    if (stats?.latest?.model && Number.isFinite(Date.parse(stats.latest.last)) &&
+        (!latest || byLatest(stats.latest, latest) < 0)) latest = stats.latest;
+    if (!live) continue;
+    const rows = claude ? list(parse(attrs.sessions)).filter(s => s?.state === 'working') : list(stats?.active);
+    for (const row of rows) {
+      if (typeof row?.model === 'string' && row.model && fresh(row.last, now, claude ? 15 : 3)) {
+        active.push({ ...row, machine: attrs.machine });
+      }
+    }
+  }
+  return { provider, byHour, models: groupModels(provider, active, latest),
+    limits: quotaWindows(quota, active.map(s => s.model), now) };
+}
+
+export function prepareScreen(sensors, now = new Date(), timeZone) {
+  const today = dayKey(now, timeZone);
+  const sources = sensors.filter(s => s?.attributes && !['unavailable','unknown'].includes(s.state)).map(s => {
+    const attrs = s.attributes;
+    const data = parse(attrs.today) ?? {};
+    return { attrs, data, day: data.day, live: fresh(attrs.sent_at, now, 3) };
+  });
+  const providers = ['Claude', 'Codex'].map(p => summarize(p, sources, now, today));
+  const weather = sources.map(s => s.data.weather)
+    .filter(w => Number.isFinite(w?.celsius) && Number.isInteger(w.code) && fresh(w.time, now, 60))
+    .sort((a,b) => Date.parse(b.time) - Date.parse(a.time))[0];
+  const rows = providers.flatMap(p => p.models);
+  // Pick the latest three without reshuffling the screen on every tool call.
+  const visible = rows.sort((a,b) => Number(b.active) - Number(a.active) || byLatest(a,b)).slice(0,3);
+  visible.sort((a,b) => a.provider.localeCompare(b.provider) || a.name.localeCompare(b.name));
+  const hours = providers[0].byHour.map((n,i) => n + providers[1].byHour[i]);
+  const hour = Number(now.toLocaleTimeString('en-GB',{ timeZone, hour: '2-digit', hourCycle: 'h23' }));
+  return { providers, visible, weather, hours, hour, online: sources.some(s => s.live), connected: !!sources.length };
 }

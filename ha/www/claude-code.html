@@ -1,278 +1,292 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=960,height=480,initial-scale=1">
-<title>Claude Code</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Claude Code &amp; Codex</title>
 <style>
-/* 1rem = 10 px of the 960x480 layout; the page scales with the screen width. */
-html{font-size:calc(100vw / 96)}
-:root{
-  --bg:#0f1012;--panel:#151619;--line:#24262a;--track:#26282c;
-  --text:#ececea;--text2:#a3a5aa;--text3:#7f8187;
-  --ok:#6fcf8f;--warn:#f2b45a;--bad:#e5776a;--neutral:#8d8f95;
+:root {
+  color-scheme: dark;
+  --bg: #0f1012;
+  --panel: #151619;
+  --rule: #282b30;
+  --track: #2a2c31;
+  --text: #efefed;
+  --muted: #abb0b7;
+  --good: #6fcf8f;
+  --warn: #f2b45a;
+  --bad: #ef8b7a;
+  background: var(--bg);
+  color: var(--text);
+  font: min(1.04167vw, 2.08333vh)/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
-.m-opus{--m:#b197fc;--mf:rgba(177,151,252,.08);--mb:rgba(177,151,252,.25)}
-.m-sonnet{--m:#74a7f7;--mf:rgba(116,167,247,.08);--mb:rgba(116,167,247,.25)}
-.m-haiku{--m:#5cc8b0;--mf:rgba(92,200,176,.08);--mb:rgba(92,200,176,.25)}
-.m-fable{--m:#f08c7a;--mf:rgba(240,140,122,.08);--mb:rgba(240,140,122,.25)}
-.m-other{--m:#a3a5aa;--mf:rgba(163,165,170,.06);--mb:rgba(163,165,170,.2)}
-*{margin:0;padding:0;box-sizing:border-box}
-html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);
-  font-family:Inter,system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-.screen{display:flex;flex-direction:column;gap:1.2rem;width:100vw;height:100vh;padding:1.6rem 1.8rem}
-
-.top{height:4.8rem;flex:none;display:flex;align-items:center;gap:1.6rem;padding-bottom:1.2rem;border-bottom:1px solid var(--line)}
-.clock{font-size:4.2rem;font-weight:500;letter-spacing:-.02em;line-height:1}
-.weekday{font-size:1.5rem;font-weight:500}
-.date{font-size:1.3rem;color:var(--text2);margin-top:.2rem}
-.state{margin-left:auto;display:flex;align-items:center;gap:2rem;min-width:0;font-size:1.3rem;color:var(--text2)}
-.item{display:flex;align-items:center;gap:.7rem;white-space:nowrap}
-.item.st{min-width:0;color:var(--text)}
-.item.st span:last-child{overflow:hidden;text-overflow:ellipsis}
-.item.off{color:var(--text3)}
-.dot{width:.7rem;height:.7rem;border-radius:50%;flex:none;background:var(--neutral)}
-.d-ok,.working{background:var(--ok)}.d-warn,.waiting{background:var(--warn)}
-.d-bad{background:var(--bad)}.d-off,.idle{background:#4a4c51}
-
-.body{flex:1;min-height:0;display:flex;gap:1.2rem}
-.left{width:30.4rem;flex:none;display:flex;flex-direction:column;gap:1.2rem}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:.8rem;padding:1.3rem 1.5rem;display:flex;flex-direction:column}
-.label{font-size:1.2rem;font-weight:600;letter-spacing:.1em;color:var(--text3);text-transform:uppercase}
-.head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
-.head .r{font-size:1.3rem;color:var(--text2);white-space:nowrap}
-.notice{font-size:1.3rem;color:var(--warn)}
-
-.wait{gap:.8rem}
-.big{display:flex;align-items:baseline;gap:.8rem}
-.big .n{font-size:4rem;font-weight:500;letter-spacing:-.02em;line-height:1}
-.big .n.on{color:var(--warn)}
-.big .l{font-size:1.3rem;color:var(--text2)}
-.sub{font-size:1.25rem;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.today{flex:1;min-height:0;gap:1rem}
-.nums{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:.8rem}
-.nums .n{font-size:2.2rem;font-weight:500;letter-spacing:-.01em}
-.nums .l{font-size:1.2rem;color:var(--text3);margin-top:.1rem;white-space:nowrap}
-.hours{flex:1;min-height:2rem;display:flex;align-items:flex-end;gap:.3rem;border-bottom:1px solid var(--line)}
-.hours div{flex:1;border-radius:.1rem .1rem 0 0}
-.h-past{background:#34506f}.h-now{background:#74a7f7}.h-future{background:transparent}
-.axis{display:flex;justify-content:space-between;font-size:1.2rem;color:var(--text3);margin-top:-.4rem}
-
-.now{flex:1;min-width:0;overflow:hidden;padding-bottom:.4rem;gap:1rem}
-.now .head{align-items:center}
-.counts{display:flex;gap:1.6rem;font-size:1.25rem;color:var(--text2)}
-.counts .w{color:var(--warn)}
-.hero{flex:none;display:flex;gap:1.8rem;padding:1.4rem 1.6rem;border-radius:.8rem;background:var(--mf);border:1px solid var(--mb)}
-.hero .main{flex:1;min-width:0;display:flex;flex-direction:column;gap:.6rem}
-.hero-label{font-size:1.2rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--m)}
-.hero-line{display:flex;align-items:baseline;gap:1.6rem;min-width:0}
-.hero-model{font-size:4rem;font-weight:600;letter-spacing:-.02em;line-height:1;color:var(--m);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.effort{display:flex;align-items:center;gap:.8rem;font-size:1.4rem;color:var(--text);white-space:nowrap}
-.effort .lv{display:flex;gap:.3rem}
-.effort .lv i{width:.6rem;height:1.4rem;border-radius:.1rem;background:var(--track)}
-.effort .lv i.on{background:var(--m)}
-.effort .k{color:var(--text2)}
-.hero .l1{display:flex;align-items:baseline;gap:1rem;min-width:0;margin-top:.4rem}
-.hero .project{font-size:1.6rem}
-.hero-state{display:flex;align-items:center;gap:.6rem;font-size:1.3rem;color:var(--ok);white-space:nowrap}
-.hero-state.s-waiting{color:var(--warn)}.hero-state.s-idle{color:var(--text3)}
-.hero .side{width:13.2rem;flex:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:.6rem}
-.hero-ctx{font-size:2.6rem;font-weight:500;line-height:1}
-.hero-ctx-l{font-size:1.2rem;color:var(--text2)}
-.hero .ctx-bar{height:.5rem}
-.rows{flex:1;min-height:0;display:flex;flex-direction:column}
-.session{flex:1;display:flex;gap:1.2rem;align-items:center;border-top:1px solid var(--line)}
-.session:first-child{border-top:none}
-.session .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:.2rem}
-.session .l1{display:flex;align-items:baseline;gap:.8rem;min-width:0}
-.project{font-size:1.4rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.machine{font-size:1.2rem;color:var(--text3);flex:none}
-.title{font-size:1.3rem;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-text{font-size:1.25rem;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-text.s-waiting{color:var(--warn)}
-.model{width:10.4rem;flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:.2rem;white-space:nowrap}
-.model b{font-size:1.4rem;font-weight:600;color:var(--m)}
-.model span{font-size:1.2rem;color:var(--text2)}
-.session .right{width:9.6rem;flex:none;display:flex;flex-direction:column;gap:.5rem;align-items:flex-end}
-.ctx{font-size:1.25rem;color:var(--text)}
-.ctx span{color:var(--text3)}
-.ctx-bar{width:100%;height:.3rem;background:var(--track);border-radius:.2rem;overflow:hidden}
-.ctx-bar div{height:100%;background:var(--neutral)}
-.ctx-bar .c-ok{background:var(--m)}.ctx-bar .c-warn{background:var(--warn)}.ctx-bar .c-bad{background:var(--bad)}
-.empty{font-size:1.3rem;color:var(--text3);padding:.4rem 0}
+* { box-sizing: border-box }
+body { margin: 0; padding: 1.6rem 1.8rem; min-height: 100vh; display: flex; flex-direction: column; gap: 1.2rem; font-size: 1.4rem }
+header, #weather, .line, .reading, .effort, .efforts, .level, .model-info { display: flex; align-items: center }
+header { gap: 1.6rem; padding-bottom: 1rem; border-bottom: 1px solid var(--rule) }
+#clock { font-size: 4.2rem; line-height: .9; font-weight: 500 }
+#weekday, .city { font-size: 1.5rem; font-weight: 500 }
+#date, .note, a { font-size: 1.3rem; color: var(--muted); text-decoration: none }
+a:hover { text-decoration: underline }
+#weather { gap: 1.2rem; margin-left: auto }
+#weather:empty { display: none }
+#weather svg { width: 3.5rem; height: 3.5rem }
+.temperature { font-size: 3.2rem; font-weight: 500 }
+main { display: grid; grid-template-columns: 30.4rem minmax(0,1fr); flex: 1; gap: 1.2rem }
+aside, section { display: flex; flex-direction: column; gap: 1.2rem; min-width: 0 }
+section { background: var(--panel); border: 1px solid var(--rule); border-radius: .8rem; padding: 1.3rem 1.5rem }
+.line { justify-content: space-between; gap: .8rem }
+h2, .provider { margin: 0; font-size: 1.25rem; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted) }
+.quota { display: grid; gap: .65rem }
+.quota + .quota { padding-top: 1rem; border-top: 1px solid var(--rule) }
+.reading { align-items: baseline; gap: .8rem }
+.reading strong { font-size: 3.5rem; line-height: 1; font-weight: 500 }
+.reading b { font-size: 1.55rem; margin-left: auto; font-weight: 500 }
+.track { height: .8rem; position: relative; background: var(--track); border-radius: .2rem }
+.track i { display: block; height: 100%; border-radius: inherit; background: var(--good) }
+.track i.warn { background: var(--warn) }
+.track i.bad { background: var(--bad) }
+.track i.stale { background: var(--muted) }
+.track b { position: absolute; background: var(--text); width: .2rem; height: 1.5rem; top: -.35rem }
+.extra { font-size: 1.35rem; color: var(--muted) }
+.extra .track { height: .45rem; flex: 1 }
+.extra strong { color: var(--text); font-weight: 500 }
+.fable { --accent: #f08c7a }
+.extra.fable { color: var(--accent); font-size: 1.55rem }
+.extra.fable strong { font-size: 2.2rem; margin-left: auto }
+.family-track i:not(.stale) { background: #f08c7a }
+#today { flex: 1; gap: .6rem }
+.total { font-size: 2.1rem; font-weight: 500 }
+.bars { display: flex; flex: 1; align-items: end; gap: .3rem; min-height: 2rem; border-bottom: 1px solid var(--rule) }
+.bars i { flex: 1; background: #375676 }
+.bars .current { background: #74a7f7 }
+.dense #limits { gap: .6rem; padding-block: 1rem }
+.dense .quota { gap: .45rem }
+.dense .quota + .quota { padding-top: .6rem }
+.dense .reading strong { font-size: 3rem }
+.dense #today { padding-block: .9rem }
+article { --accent: #b0b8c5; display: flex; align-items: center; justify-content: space-between; flex: 1; min-width: 0;
+  padding: 1rem 1.5rem; gap: 1rem; border-radius: .8rem;
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--panel)) }
+.opus { --accent: #b197fc }
+.sonnet, .codex { --accent: #81baff }
+.haiku { --accent: #5cc8b0 }
+.provider, .name { color: var(--accent) }
+.model { min-width: 0 }
+.provider { margin-right: 1rem; font-size: 1.4rem }
+.model-info { flex-wrap: wrap; gap: .8rem 1.6rem; margin-top: .85rem }
+.name { font-size: 3.7rem; font-weight: 600; line-height: 1.05; overflow-wrap: anywhere }
+.three .name { font-size: 2.85rem }
+.three .model-info { margin-top: .55rem; gap: .5rem 1rem }
+.efforts, .effort { gap: .7rem; font-size: 1.45rem }
+.multiple { display: grid; grid-template-columns: auto auto 1fr; gap: .5rem .8rem }
+.multiple .effort { display: contents }
+.machine { max-width: 9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.level { gap: .3rem }
+.level i { width: .6rem; height: 1.5rem; background: var(--track); border-radius: .1rem }
+.level .on, .context .track i.normal { background: var(--accent) }
+.context { min-width: 10.5rem; text-align: right; display: grid; gap: .5rem; font-weight: 500; font-size: 2.55rem }
+.context .note { font-weight: 400 }
+.context .track { height: .5rem }
+.empty { margin: auto; color: var(--muted); text-align: center }
+@media (max-aspect-ratio: 6/5), (max-width: 670px) {
+  :root { font-size: clamp(10px, 2.65vw, 14px) }
+  body { padding: 1.2rem }
+  header { flex-wrap: wrap; gap: 1rem }
+  #weather { width: 100%; margin: 0 }
+  main { display: flex; flex-direction: column }
+  aside { display: contents }
+  #today { order: 3; min-height: 16rem }
+  article { padding: 1rem; flex-wrap: wrap }
+  .model { flex: 1; min-width: 16rem }
+  .model-info .name { font-size: 2.5rem }
+  .context { min-width: 8rem; font-size: 2rem }
+  .multiple { gap: .4rem; font-size: 1.3rem }
+}
 </style>
 </head>
 <body>
-<div class="screen">
-  <div class="top">
-    <div class="clock" id="clock">--:--</div>
-    <div><div class="weekday" id="weekday"></div><div class="date" id="date"></div></div>
-    <div class="state" id="state"></div>
-  </div>
-  <div class="body">
-    <div class="left">
-      <div class="panel wait" id="waiting"></div>
-      <div class="panel today" id="today"></div>
-    </div>
-    <div class="panel now" id="now"></div>
-  </div>
-</div>
+<header>
+  <time id="clock">--:--</time>
+  <div><div id="weekday"></div><div id="date"></div></div>
+  <div id="weather"></div>
+</header>
+<main>
+  <aside><section id="limits"></section><section id="today"></section></aside>
+  <section id="models"></section>
+</main>
 <script type="module">
-const LOGIC = new URL('./claude-code.js', location.href).href;
-const { prepareScreen, combineSensors } = await import(LOGIC);
+const moduleURL = new URL('./claude-code.js?v=4', location.href);
+const { prepareScreen, modelFamily, remaining } = await import(moduleURL);
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const pt = (params.get('lang') || '').toLowerCase().startsWith('pt');
+const locale = document.documentElement.lang = pt ? 'pt-BR' : 'en-GB';
+const t = (en, br) => pt ? br : en;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+const compact = n => n >= 1e6 ? number.format(n / 1e6) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : n;
+let timeZone = params.get('tz') || undefined;
+try { new Intl.DateTimeFormat(locale, { timeZone }); } catch { timeZone = undefined; }
+const clock = d => d.toLocaleTimeString(locale, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const date = (d, options) => d.toLocaleDateString(locale, { timeZone, ...options });
+const efforts = { none:'nenhum', minimal:'mínimo', low:'baixo', medium:'médio', high:'alto', xhigh:'muito alto', max:'máximo', auto:'auto' };
 
-const ENTITY_PREFIX = 'sensor.claude_code';
-const MAX_ROWS = 4;
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const portuguese = {
+  0: 'Céu limpo', 1: 'Poucas nuvens', 2: 'Parcialmente nublado', 3: 'Nublado',
+  45: 'Neblina', 48: 'Nevoeiro com gelo',
+  51: 'Garoa fraca', 53: 'Garoa', 55: 'Garoa intensa', 56: 'Garoa congelante', 57: 'Garoa congelante',
+  61: 'Chuva fraca', 63: 'Chuva moderada', 65: 'Chuva forte', 66: 'Chuva congelante', 67: 'Chuva congelante',
+  71: 'Neve fraca', 73: 'Neve', 75: 'Neve forte', 77: 'Neve granular',
+  80: 'Pancadas fracas', 81: 'Pancadas de chuva', 82: 'Pancadas fortes', 85: 'Neve', 86: 'Neve forte',
+  95: 'Trovoadas', 96: 'Temporal com granizo', 97: 'Temporal', 99: 'Temporal com granizo',
+};
 
-// Browser time zone by default. Some kiosk browsers (for example the one behind a smart display's
-// dashboard casting) run in UTC: pass ?tz=Area/City in the URL to override.
-const TZ = (() => {
-  const asked = new URLSearchParams(location.search).get('tz');
-  try { if (asked) { new Intl.DateTimeFormat('en-GB', { timeZone: asked }); return asked; } } catch { /* invalid */ }
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
-})();
-
-function clock() {
-  const d = new Date();
-  $('clock').textContent = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
-  $('weekday').textContent = d.toLocaleDateString('en-US', { weekday: 'long', timeZone: TZ });
-  $('date').textContent = d.toLocaleDateString('en-US', { day: 'numeric', month: 'long', timeZone: TZ });
+function weatherIcon(code, day) {
+  const sun = '<g stroke="#f2bf6e"><circle cx="16" cy="16" r="7"/><path d="M16 2v4m0 20v4M2 16h4m20 0h4M6 6l3 3m14 14 3 3M6 26l3-3M23 9l3-3"/></g>';
+  const moon = '<path stroke="#bbcaff" d="M26 20A12 12 0 0 1 12 5a12 12 0 1 0 14 15Z"/>';
+  const cloud = '<path d="M8 20a6 6 0 0 1-.6-12 8.5 8.5 0 0 1 16.2 2A5 5 0 1 1 24 20Z"/>';
+  let icon;
+  if (code === 0) icon = day ? sun : moon;
+  else if (code <= 2) icon = `<g transform="translate(10 -1) scale(.7)">${day ? sun : moon}</g>
+    <g fill="var(--bg)" transform="translate(0 8) scale(.9)">${cloud}</g>`;
+  else if (code === 3) icon = `<g transform="translate(0 4)">${cloud}</g>`;
+  else if (code < 50) icon = cloud + '<path d="M4 24h19M9 28h18"/>';
+  else if (code >= 95) icon = cloud + '<path stroke="#f2bf6e" d="m17 18-5 7h6l-3 6"/>';
+  else if ((code >= 71 && code <= 77) || code >= 85) icon = cloud + '<path d="M9 25v.5m7 3v.5m7-4v.5"/>';
+  else icon = cloud + '<path stroke="#81baff" d="m10 24-2 4m9-4-3 6m10-6-2 4"/>';
+  return `<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="#c3d2e3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>`;
 }
 
-// sensor.claude_code_<label>: one per machine.
-const isOurs = (id) => id === ENTITY_PREFIX || id.startsWith(`${ENTITY_PREFIX}_`);
+const english = {
+  0:'Clear sky', 1:'Mostly clear', 2:'Partly cloudy', 3:'Overcast', 45:'Fog', 48:'Freezing fog',
+  51:'Light drizzle', 53:'Drizzle', 55:'Heavy drizzle', 56:'Freezing drizzle', 57:'Freezing drizzle',
+  61:'Light rain', 63:'Rain', 65:'Heavy rain', 66:'Freezing rain', 67:'Freezing rain',
+  71:'Light snow', 73:'Snow', 75:'Heavy snow', 77:'Snow grains', 80:'Light showers',
+  81:'Showers', 82:'Heavy showers', 85:'Snow showers', 86:'Heavy snow showers',
+  95:'Thunderstorm', 96:'Storm with hail', 97:'Heavy thunderstorm', 99:'Storm with hail',
+};
 
-// Reads the state from the Home Assistant frontend that hosts this page (same origin); no token of its own.
-async function readSensor() {
-  try {
-    const hass = window.parent?.document?.querySelector('home-assistant')?.hass;
-    if (hass?.states) {
-      if (hass.connected === false) return { ok: false, sensor: null };
-      const all = Object.keys(hass.states).filter(isOurs).map((id) => hass.states[id]);
-      return { ok: true, sensor: combineSensors(all, new Date(), TZ) };
+function weather(w) {
+  if (!w || !english[w.code]) return '';
+  return `${weatherIcon(w.code, w.day)}<span class="temperature">${number.format(w.celsius)}°C</span>
+    <div><div class="city">${esc(w.city)}</div><div class="note">${t(english[w.code], portuguese[w.code])} ·
+    <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></div></div>`;
+}
+
+const percent = b => b.pct == null ? '—' : number.format(b.pct) + '%';
+const duration = b => b.minutes === 10080 ? t('week','semana') : b.minutes % 60 ? b.minutes + ' min' : b.minutes / 60 + 'h';
+const until = b => b.left ? t('in ', 'em ') + remaining(b.left) : '';
+function track(b, extra = '') {
+  const color = b.stale ? 'stale' : b.pct > 80 ? 'bad' : b.pct >= 60 ? 'warn' : '';
+  const marker = !extra && b.elapsed != null ? `<b style="left:${b.elapsed}%"></b>` : '';
+  return `<div class="track ${extra}"><i class="${color}" style="width:${b.pct ?? 0}%"></i>${marker}</div>`;
+}
+
+function quota({ provider, limits }) {
+  const [main, ...others] = limits;
+  if (!main) return `<div class="quota"><div class="line"><h2>${provider}</h2>
+    <span class="note">${t('No quota reported','Cota indisponível')}</span></div></div>`;
+  let reset = '';
+  if (main.expired) reset = t('Awaiting update','Aguardando atualização');
+  else if (main.stale) reset = t('Last known usage','Última leitura');
+  else if (main.reset) reset = t('resets ', 'zera ') + date(main.reset, { weekday:'short' }) + ' ' + clock(main.reset);
+  const extra = others.map(b => {
+    if (b.family === 'Fable') {
+      const different = b.reset?.getTime() !== main.reset?.getTime();
+      return `<div class="line extra fable">Fable ${different ? until(b) : ''}<strong>${percent(b)}</strong></div>${track(b, 'family-track')}`;
     }
-  } catch { /* not inside Home Assistant */ }
-  return { ok: false, sensor: null };
+    return `<div class="line extra">${duration(b)} ${track(b,'small')} <strong>${percent(b)}</strong> ${until(b)}</div>`;
+  }).join('');
+  return `<div class="quota">
+    <div class="line"><h2>${provider} · ${duration(main)}</h2><span class="note">${reset}</span></div>
+    <div class="reading"><strong>${percent(main)}</strong><span class="note">${main.pct == null ? '' : t('used','usado')}</span><b>${until(main)}</b></div>
+    ${track(main)}${extra}</div>`;
 }
 
-const htmlState = (t) => [
-  t.status ? `<div class="item st"><span class="dot d-${t.status.color}"></span><span>${esc(t.status.short || t.status.title)}</span></div>` : '',
-  ...t.machines.map((m) => `<div class="item${m.online ? '' : ' off'}"><span class="dot d-${m.online ? 'ok' : 'off'}"></span>${esc(m.name)}</div>`),
-].join('');
-
-function htmlWaiting(t) {
-  if (t.notice) return `<div class="label">Waiting for you</div><div class="notice">${esc(t.notice)}</div>`;
-  const w = t.waiting;
-  return `
-    <div class="label">Waiting for you</div>
-    <div class="big"><span class="n${w ? ' on' : ''}">${w ? w.count : 0}</span><span class="l">${w && w.count === 1 ? 'session' : 'sessions'}</span></div>
-    <div class="sub">${w ? `oldest: ${esc(w.detail)}` : 'nothing needs you right now'}</div>`;
+function totals({ providers, hours, hour }) {
+  const peak = Math.max(1, ...hours);
+  const data = [...providers.map(p => [p.provider, p.byHour]), ['Total', hours]];
+  return `<div class="line"><h2>${t('Today','Hoje')}</h2><span class="note">${t('output tokens per hour','tokens de saída por hora')}</span></div>
+    <div class="line">${data.map(([label, counts]) =>
+      `<div><div class="total">${compact(counts.reduce((a,b) => a+b, 0))}</div><span class="note">${label}</span></div>`).join('')}</div>
+    <div class="bars">${hours.map((n,i) => `<i class="${i === hour ? 'current' : ''}" style="height:${i > hour ? 0 : Math.max(2, 100*n/peak)}%"></i>`).join('')}</div>
+    <div class="line note"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>`;
 }
 
-function htmlToday(t) {
-  const h = t.today;
-  if (!h) return `<div class="label">Today</div>${t.notice ? '' : '<div class="empty">no activity today</div>'}`;
-  return `
-    <div class="head"><span class="label">Today</span>${h.hours.length ? '<span class="r">output tokens per hour</span>' : ''}</div>
-    <div class="nums">
-      <div><div class="n">${esc(h.sessions)}</div><div class="l">sessions</div></div>
-      <div><div class="n">${esc(h.messages)}</div><div class="l">replies</div></div>
-      <div><div class="n">${esc(h.tokens)}</div><div class="l">tokens out</div></div>
-    </div>
-    ${h.hours.length ? `
-    <div class="hours">${h.hours.map((x) => `<div class="h-${x.when}" style="height:${x.when === 'future' ? 0 : Math.max(x.height, 2)}%"></div>`).join('')}</div>
-    <div class="axis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>` : ''}`;
+function renderModel(m) {
+  const family = m.provider === 'Codex' ? 'codex' : modelFamily(m.name);
+  const multiple = m.efforts.length > 1;
+  const meters = m.efforts.map(e => {
+    const level = e.level ? [1,2,3,4,5].map(i => `<i class="${i <= e.level ? 'on' : ''}"></i>`).join('') : '';
+    return `<span class="effort">
+      ${multiple ? `<span class="machine note">${esc(e.machine || t('Effort','Esforço'))}</span>` : ''}
+      <span class="level" aria-hidden="true">${level}</span>
+      <span>${multiple ? '' : `<span class="note">${t('effort','esforço')}</span> `}${t(e.key === 'xhigh' ? 'extra high' : e.key, efforts[e.key])}</span>
+    </span>`;
+  }).join('');
+  const pct = m.window ? Math.min(100, Math.round(100 * m.ctx / m.window)) : 0;
+  const color = pct >= 50 ? 'bad' : pct >= 20 ? 'warn' : 'normal';
+  const context = m.ctx ? `<div class="context">${compact(m.ctx)}
+    <span class="note">${m.window ? t('context of ','contexto de ') + compact(m.window) : t('context','contexto')}</span>
+    ${m.window ? `<div class="track"><i class="${color}" style="width:${pct}%"></i></div>` : ''}</div>` : '';
+  const last = m.active ? '' : t('Last used ','Último uso ') + clock(new Date(m.last));
+  return `<article class="${family}"><div class="model">
+    <div><span class="provider">${m.provider}</span><span class="note">${last}</span></div>
+    <div class="model-info"><span class="name">${esc(m.name)}</span>
+      <span class="efforts ${multiple ? 'multiple' : ''}">${meters}</span></div></div>${context}</article>`;
 }
 
-const machine = (s) => (s.machine ? `<span class="machine">${esc(s.machine)}</span>` : '');
-const levels = (n) => [1, 2, 3, 4, 5].map((i) => `<i${i <= n ? ' class="on"' : ''}></i>`).join('');
-
-const htmlHero = (s) => `
-  <div class="hero m-${esc(s.family)}">
-    <div class="main">
-      <span class="hero-label">Current session model</span>
-      <div class="hero-line"><span class="hero-model">${esc(s.model || 'unknown model')}</span>
-        ${s.effort ? `<span class="effort"><span class="lv">${levels(s.effort.level)}</span><span><span class="k">effort</span> ${esc(s.effort.text)}</span></span>` : ''}</div>
-      <div class="l1"><span class="project">${esc(s.project)}</span>${machine(s)}
-        <span class="hero-state s-${esc(s.state)}"><span class="dot ${esc(s.state)}"></span>${esc(s.text)}</span></div>
-      ${s.title && s.title !== s.project ? `<div class="title">${esc(s.title)}</div>` : ''}
-    </div>
-    <div class="side">
-      <span class="hero-ctx">${esc(s.ctxText)}</span>
-      <span class="hero-ctx-l">context of 1M</span>
-      <div class="ctx-bar"><div class="c-${s.ctxColor}" style="width:${s.ctxPct}%"></div></div>
-    </div>
-  </div>`;
-
-const htmlRow = (s) => `
-  <div class="session m-${esc(s.family)}">
-    <span class="dot ${esc(s.state)}"></span>
-    <div class="mid">
-      <div class="l1"><span class="project">${esc(s.project)}</span>${machine(s)}</div>
-      <div class="st-text s-${esc(s.state)}">${esc(s.text)}</div>
-    </div>
-    <div class="model"><b>${esc(s.model)}</b>${s.effort ? `<span>effort ${esc(s.effort.text)}</span>` : ''}</div>
-    <div class="right">
-      <span class="ctx">${esc(s.ctxText)} <span>context</span></span>
-      <div class="ctx-bar"><div class="c-${s.ctxColor}" style="width:${s.ctxPct}%"></div></div>
-    </div>
-  </div>`;
-
-function htmlNow(t) {
-  const c = t.counts;
-  const extras = t.sessions.length - MAX_ROWS;
-  const head = `<div class="head"><span class="label">Now</span><div class="counts">
-    ${c.working ? `<span class="item"><span class="dot working"></span>${c.working} working</span>` : ''}
-    ${c.waiting ? `<span class="item w"><span class="dot waiting"></span>${c.waiting} waiting</span>` : ''}
-    ${extras > 0 ? `<span>+${extras}</span>` : ''}</div></div>`;
-  if (t.notice) return head;
-  if (!t.sessions.length) return `${head}<div class="empty">no active sessions</div>`;
-  const [current, ...others] = t.sessions.slice(0, MAX_ROWS);
-  return `${head}${htmlHero(current)}<div class="rows">${others.map(htmlRow).join('')}</div>`;
-}
-
-let previous = '';
-async function refresh() {
-  const { ok, sensor } = await readSensor();
-  let html;
-  if (!ok) {
-    html = {
-      state: '<div class="item"><span class="dot d-warn"></span>no connection to Home Assistant</div>',
-      waiting: '<div class="label">Waiting for you</div>', today: '<div class="label">Today</div>', now: '<div class="label">Now</div>',
-    };
-  } else {
-    const t = prepareScreen(sensor, new Date(), TZ);
-    html = { state: htmlState(t), waiting: htmlWaiting(t), today: htmlToday(t), now: htmlNow(t) };
-  }
-  const json = JSON.stringify(html);
-  if (json === previous) return;
-  previous = json;
-  for (const [id, v] of Object.entries(html)) $(id).innerHTML = v;
-}
-
-// Kiosk browsers keep the tab open for days and Home Assistant serves /local with a long cache: the page fetches
-// itself and its logic from the network (which also refreshes the cache) and reloads when either one changed.
-const OWN_FILES = [location.href, LOGIC];
-let signature = null;
-async function checkForUpdate() {
+function update() {
+  const now = new Date();
+  $('clock').textContent = clock(now);
+  const day = date(now, { weekday:'long' });
+  $('weekday').textContent = day.charAt(0).toUpperCase() + day.slice(1);
+  $('date').textContent = date(now, { day:'numeric', month:'long' });
+  let sensors = [];
   try {
-    const mode = signature === null ? 'force-cache' : 'reload';
-    const texts = await Promise.all(OWN_FILES.map((u) => fetch(u, { cache: mode }).then((r) => (r.ok ? r.text() : Promise.reject()))));
-    const current = texts.join('\u0000');
-    if (signature === null) signature = current;
-    else if (current !== signature) location.reload();
-  } catch { /* offline: check again later */ }
+    const hass = window.parent.document.querySelector('home-assistant')?.hass;
+    if (hass?.states && hass.connected !== false) {
+      sensors = Object.keys(hass.states).filter(id => /^sensor\.claude_code(?:_|$)/.test(id)).map(id => hass.states[id]);
+    }
+  } catch { /* A cross-origin iframe cannot read the HA frontend. */ }
+  const view = prepareScreen(sensors, now, timeZone);
+  const notice = !view.connected ? t('Waiting for Home Assistant','Aguardando o Home Assistant') :
+    !view.online ? t('Collector offline','Coletor sem sinal') : '';
+  const cards = view.visible.map(renderModel).join('') || `<div class="empty">${t('No activity yet','Sem atividade')}</div>`;
+  const result = {
+    weather: weather(view.weather), limits: view.providers.map(quota).join(''), today: totals(view),
+    models: `<div class="line"><h2>${t('Models','Modelos')}</h2><span class="note">${notice}</span></div>${cards}`,
+  };
+  $('models').classList.toggle('three', view.visible.length === 3);
+  document.body.classList.toggle('dense', view.providers.some(p => p.limits.length > 1));
+  for (const [id, html] of Object.entries(result)) {
+    if (previous[id] !== html) $(id).innerHTML = previous[id] = html;
+  }
 }
 
-clock();
-setInterval(clock, 1000);
-refresh();
-setInterval(refresh, 1000);
-checkForUpdate();
-setInterval(checkForUpdate, 60_000);
+// Kiosks can keep the same iframe open for weeks.
+let signature;
+async function checkUpdate() {
+  try {
+    const parts = await Promise.all([location.href, moduleURL].map(async url => {
+      const r = await fetch(url, { cache: signature ? 'reload' : 'force-cache' });
+      if (!r.ok) throw new Error();
+      return r.text();
+    }));
+    const current = parts.join('\0');
+    if (signature && signature !== current) location.reload();
+    signature = current;
+  } catch { /* Retry on the next tick. */ }
+}
+const previous = {};
+update();
+setInterval(update, 1000);
+checkUpdate();
+setInterval(checkUpdate, 60_000);
 </script>
 </body>
 </html>

@@ -1,129 +1,113 @@
 # claude-code-ha
 
+[Português](README.pt-BR.md)
+
 [![CI](https://github.com/luangrezende/claude-code-ha/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/claude-code-ha/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-See which [Claude Code](https://claude.com/claude-code) session is waiting for you, on every PC, from a
-[Home Assistant](https://www.home-assistant.io) screen on the wall.
+See Claude Code and Codex side by side on a Home Assistant dashboard. Check model effort, context and time to the next quota reset from a wall display or an Echo Show that already displays Home Assistant.
 
-A small Node.js collector runs in the background on each PC, reads Claude Code's local session files, and posts a
-summary to a Home Assistant webhook on your LAN. Home Assistant turns it into `sensor.claude_code_<label>`, and a
-bundled page shows it on a wall tablet, an Echo Show or any browser.
+![Sample dashboard showing Claude and Codex limits, hourly output and three models with effort meters for two computers](docs/images/dashboard.png)
 
-![The bundled page at 960x480: clock, Anthropic status and machines on top; sessions waiting for you, today's totals with output tokens per hour, the current session's model and effort in large type, and the other live sessions of two machines](docs/screenshot.png)
+*Sample data. Run `npm run demo` to try the page locally.*
 
-*Sample data from two machines.*
+## What it does
 
-**Status:** early beta (0.3.0, December 2026), actively maintained. I use it every day on Windows; the tests also
-pass on Ubuntu in CI. Bug reports and ideas go in [issues](https://github.com/luangrezende/claude-code-ha/issues).
-
-**You need:** Home Assistant on your LAN and Node.js 20+ on each PC. The one-command installer is for Windows.
-Setup is clone, add the webhook sensor, run the installer: see [Quick start](#quick-start).
-
-## Why not ccusage or Claude Code's own notifications?
-
-[ccusage](https://github.com/ryoppippi/ccusage) reports cost and tokens, and Claude Code's terminal notifications
-work while you sit at that machine. This is for the other case: live state of several sessions on one or more PCs,
-seen from across the room, and it never reads your Claude login.
-
-## What it shows
-
-- **Now**: the most recent session on top, with its model in large type, the reasoning effort (low to max, with a
-  five-step meter) and context size; below it, the other open sessions with project folder, model, effort and a
-  live state (thinking, running command, editing file, question for you, waiting for approval, idle...). Context
-  bars turn amber from 200k and red from 500k tokens. The header counts sessions working and waiting.
-- **Waiting for you**: how many sessions finished a turn or asked something, and the oldest one.
-- **Today**: sessions, replies and output tokens since midnight, plus a bar per hour of output tokens.
-- **Anthropic status**: only when `claude.ai`, the API or Claude Code has an incident or is degraded.
-- **Several PCs**: each machine posts to its own webhook; the page merges them, labels each session and shows
-  which machines are reporting.
-
-The page is dark, and colour always means something: one colour per model family (Opus violet, Sonnet blue, Haiku
-teal, Fable coral), green for working, amber for waiting and red for alerts. It reloads itself within a minute when
-you copy a new version to `<config>/www/`, which matters on kiosk browsers that keep the same tab open for days.
-
-## What it does not do
-
-- Show plan usage limits or costs.
-- Install itself on macOS or Linux: the collector runs there (tests pass on Ubuntu), but you start
-  `node src/collector.mjs` yourself.
-- Stay stable by contract: it reads Claude Code's undocumented local files, which can change between versions.
-
-Not affiliated with Anthropic.
+- Shows up to three distinct models, prioritizing recent activity. If a model runs at different effort levels, each meter names the computer.
+- Shows context from the latest matching execution. Between tasks, a provider can show its last model with the time of last use.
+- Charts hourly output tokens across computers. The chart resets at local midnight.
+- Displays reported quota windows, usage percentages and reset times. White markers indicate elapsed time in each window. Claude limits require the optional [status line setup](#claude-limits).
+- Supports optional weather from Open-Meteo.
 
 ## Quick start
 
-No npm dependencies. Home Assistant's webhooks must be reachable from the PC.
+Use Git and Node.js 20.1 or newer. For live data, use Home Assistant on the same network and Claude Code or Codex. There are no npm dependencies to install.
 
-```powershell
-git clone https://github.com/luangrezende/claude-code-ha
+### 1. Preview the dashboard
+
+```sh
+git clone https://github.com/luangrezende/claude-code-ha.git
 cd claude-code-ha
+npm run demo
 ```
 
-### Home Assistant setup
+Open [the demo](http://127.0.0.1:4173/) or [the Portuguese demo](http://127.0.0.1:4173/?lang=pt-BR). It binds to loopback and uses sample data. Stop it with Ctrl+C.
 
-1. Generate a webhook id per machine, for example `node -e "console.log(crypto.randomUUID())"`, and add it to
-   `secrets.yaml`:
-   ```yaml
-   claude_code_webhook_main: 3f0c0b0e-0000-0000-0000-000000000000
-   ```
-2. Merge [`ha/configuration.yaml`](ha/configuration.yaml) into your `configuration.yaml`. It defines a
-   trigger-based template sensor fed by the webhook, and excludes it from the recorder. For a second PC copy the
-   block with another webhook secret, name and `unique_id` (`claude_code_laptop`...). Entity ids must start with
-   `sensor.claude_code`.
-3. Restart Home Assistant (or reload template entities).
-4. Pick a display:
-   - **Bundled page**: copy `ha/www/claude-code.html` and `ha/www/claude-code.js` to `<config>/www/`, then add the
-     dashboard from [`ha/dashboard.yaml`](ha/dashboard.yaml). It opens at `/local/claude-code.html`, is laid out
-     for 960x480 and scales with the screen width. The page uses your browser's time zone; some kiosk browsers run
-     in UTC, so append `?tz=Area/City` to the URL.
-   - **Plain card**: paste [`ha/lovelace-card.yaml`](ha/lovelace-card.yaml), a markdown card that needs no files.
+### 2. Add the sensor and dashboard
 
-### Collector (Windows)
+1. Generate a long random webhook ID in a password manager. Save it in `secrets.yaml` under `claude_code_webhook_main` and keep the value for the installer.
+2. Merge [ha/configuration.yaml](ha/configuration.yaml) into `<config>/configuration.yaml`. Keep one `template:` and one `recorder:` section. Keep `local_only: true`.
+3. Copy both files in [ha/www](ha/www) to `<config>/www/`. Copy [ha/dashboard.yaml](ha/dashboard.yaml) to `<config>/claude-code-dashboard.yaml`.
+4. Merge this dashboard entry into `configuration.yaml`. Check the configuration in Home Assistant and restart it.
 
-In an elevated PowerShell, from the repository folder:
+```yaml
+lovelace:
+  dashboards:
+    lovelace-claude-code:
+      mode: yaml
+      filename: claude-code-dashboard.yaml
+      title: Claude Code & Codex
+      icon: mdi:robot
+      show_in_sidebar: true
+```
+
+Open `/lovelace-claude-code/claude-code` on your HA server. The iframe reads the authenticated HA page on the same origin. Opening the HTML directly leaves it waiting for HA. For a simpler display, use the [Markdown card](ha/lovelace-card.yaml).
+
+### 3. Start the collector
+
+From the checkout, run an elevated PowerShell as the Windows user who runs the coding tools. Replace the server address.
 
 ```powershell
-.\scripts\install-task.ps1 -HaUrl 'http://homeassistant.local:8123' -WebhookId '<webhook-id>' -Label 'main'
+.\scripts\install-task.ps1 -HaUrl 'http://homeassistant.local:8123' -Label 'Desktop'
 ```
 
-This writes `%LOCALAPPDATA%\claude-code-ha\config.json`, sends one test report, and registers a Scheduled Task
-(`ClaudeCodeHA`) that starts at boot, runs without a window and is started again if it dies. Run the script again
-to change settings. Remove the task with `.\scripts\uninstall-task.ps1`. Logs are in
-`%LOCALAPPDATA%\claude-code-ha\collector.log`.
+Enter the webhook ID at the hidden prompt. The installer saves the configuration, sends a test report and starts the `ClaudeCodeHA` task. Keep the checkout in place. See [manual setup](docs/reference.md#manual-setup) for Linux, macOS or foreground use.
 
-To run it by hand: `node src/collector.mjs` (keeps running) or `node src/collector.mjs --once` (one report, exit
-code 0 when Home Assistant accepted it).
+### 4. Verify the report
 
-Environment variables, `config.json` keys and the sensor attributes for building your own card:
-[docs/reference.md](docs/reference.md).
+Run a task in either coding tool. Open **Developer Tools → States** in HA and inspect `sensor.claude_code_main`. Check that `sent_at` advances within a minute and `version` reads `0.4.0`. An HTTP 200 alone cannot confirm that HA registered the webhook.
 
-## Privacy
+## Configuration
 
-Only two things leave your machine: a POST to **your** Home Assistant webhook (LAN) and a GET to the public page
-`https://status.claude.com/api/v2/summary.json`. It reads Claude Code's local files under `~/.claude` and keeps
-aggregates only (project folder, session title, model, context size, state, daily counters); prompts, replies, file
-contents and command arguments are never stored or sent. No Claude credentials are read.
+### Claude limits
 
-The webhook id works like a password for your sensor: keep it out of git and keep `local_only: true`.
+Claude Code can send quota data to a [status line command](https://code.claude.com/docs/en/statusline). If you have no custom status line, merge this into `~/.claude/settings.json`. Use the absolute path of your checkout.
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "node \"C:/tools/claude-code-ha/scripts/statusline.mjs\""
+  }
+}
+```
+
+Start a new Claude Code session. The command displays limits in your terminal and writes a small `limits.json` when quota fields are present. If you already have a status line, [preserve its output with a wrapper](docs/reference.md#quota-sources). Some plans or clients omit quota fields. Fable needs a separate family limit. Codex limits come from local usage events.
+
+### Weather and display options
+
+- Create `weather.json` in the [data directory](docs/reference.md#manual-setup) on one computer. Use public city-centre coordinates, for example `{"city":"Lisbon","latitude":38.72,"longitude":-9.14}`. Restart the collector. [Open-Meteo](https://open-meteo.com/) receives the coordinates every 15 minutes. Readings expire after an hour.
+- English and the browser time zone are the defaults. For a Portuguese kiosk, change the iframe URL to `/local/claude-code.html?lang=pt-BR&tz=America/Sao_Paulo`.
+- For another PC, duplicate the webhook trigger and sensor block. Give it a new secret, name, unique ID and entity ID under `sensor.claude_code_`. Reload the templates and repeat step 3 with a distinct label. Use one time zone across computers and one shared account per provider.
+
+## How it works
+
+A Node.js collector reads local JSONL files incrementally and posts summaries to a LAN webhook. The page reads the HA frontend state. The collector does not read provider credentials. Protect the local configuration, which contains the webhook ID.
+
+The report includes machine labels and model activity. Prompts, replies, titles, project names, commands and raw logs stay off the webhook. See the [data reference](docs/reference.md) for exact fields and limitations. This project is independent of Anthropic and OpenAI.
 
 ## Updating
 
-`git pull` in the repository folder; the task picks up the new code on its next restart (or run
-`Stop-ScheduledTask ClaudeCodeHA; Start-ScheduledTask ClaudeCodeHA`). There is no self-updater for the collector.
+1. Back up the HA YAML and local settings. Run `git pull --ff-only` in the checkout on each computer.
+2. Copy both files from `ha/www/` again. When upgrading from 0.3, review the YAML changes and replace the optional Markdown card. Preserve existing webhook IDs and sensor names.
+3. In elevated PowerShell run `Stop-ScheduledTask -TaskName ClaudeCodeHA` followed by `Start-ScheduledTask -TaskName ClaudeCodeHA`. For manual use restart `node src/collector.mjs`.
+4. Check the sensor version and timestamp. Refresh the dashboard once if the previous page was cached.
 
-For the page, copy `ha/www/claude-code.html` and `ha/www/claude-code.js` to `<config>/www/` again; open screens
-pick them up within a minute. The per-hour chart needs collector 0.2.0 or later and the effort needs 0.3.0 or later; with an older collector they
-are simply not drawn.
+Version 0.4 drops project names, titles, inactive session rows and service incidents. Review automations that depend on those fields. See [migration and removal](docs/reference.md#migration-and-removal).
 
 ## Development
 
-```
-node --test
-```
-
-CI runs the tests on Windows and Ubuntu with Node 20 and 22. `run.cmd` runs the tests and prints the install
-command.
+`node --test` runs tests with temporary files and a loopback webhook. `npm run demo` serves the dashboard with synthetic data. The HTML and ES modules run directly without a build step.
 
 ## License
 

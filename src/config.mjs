@@ -18,5 +18,8 @@ export function loadConfig({ env = process.env, home = homedir(), read = readFil
   const webhookId = String(env.CLAUDE_CODE_HA_WEBHOOK_ID || file.webhookId || '').trim();
   const label = String(env.CLAUDE_CODE_HA_LABEL || file.label || host).slice(0, 30);
   const claudeDir = env.CLAUDE_CONFIG_DIR || join(home, '.claude');
-  return { dataDir: dir, haUrl, webhookId, label, claudeDir };
+  const codexDir = env.CODEX_HOME || join(home, '.codex');
+  const claudeWindow = Number(file.claudeContextWindow ?? 1_000_000);
+  return { dataDir: dir, haUrl, webhookId, label, claudeDir, codexDir,
+    claudeWindow: Number.isSafeInteger(claudeWindow) && claudeWindow > 0 ? claudeWindow : null };
 }

@@ -1,15 +1,16 @@
 {
   "name": "claude-code-ha",
-  "version": "0.3.0",
-  "description": "Show your local Claude Code activity and Anthropic service status in Home Assistant.",
+  "version": "0.4.0",
+  "description": "A Home Assistant dashboard for Claude Code and Codex with model effort, usage limits and hourly output.",
   "type": "module",
   "license": "MIT",
   "private": true,
   "scripts": {
     "test": "node --test",
-    "start": "node src/collector.mjs"
+    "start": "node src/collector.mjs",
+    "demo": "node scripts/demo.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.1.0"
   }
 }

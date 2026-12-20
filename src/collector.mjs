@@ -1,4 +1,4 @@
-// Collects local Claude Code activity plus the public Anthropic status and posts it to a Home Assistant
+// Collects local Claude Code and Codex activity and posts it to a Home Assistant
 // webhook (one webhook per machine), which feeds sensor.claude_code_<label>.
 //
 // Usage: node src/collector.mjs          (keeps running)
@@ -10,13 +10,15 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
 import { TranscriptReader } from './reader.mjs';
 import { SessionVerifier } from './open-sessions.mjs';
-import { fetchStatus } from './status.mjs';
+import { CodexReader } from './codex.mjs';
+import { fetchWeather } from './weather.mjs';
+import { readLimits } from './limits.mjs';
 import { buildPayload } from './payload.mjs';
 import { acquireLock } from './lock.mjs';
 
 const LOCK_PORT = 47900;
 const RESEND_MS = 60_000;
-const STATUS_MS = 120_000;
+const WEATHER_MS = 15 * 60_000;
 const TICK_MS = 30_000;
 const OPEN_SESSIONS_MS = 10_000;
 const MIN_SEND_GAP_MS = 1_500;
@@ -41,23 +43,28 @@ if (!config.webhookId) {
 }
 
 const reader = new TranscriptReader(join(config.claudeDir, 'projects'));
+const codex = new CodexReader(join(config.codexDir, 'sessions'));
 const verifier = new SessionVerifier(join(config.claudeDir, 'sessions'));
 let openIds = null;
-let status = null;
+let weather = null;
 
-// On failure the status disappears from the screen (null) instead of showing a stale one.
-async function pollStatus() {
+async function pollWeather() {
   try {
-    status = await fetchStatus();
+    const city = JSON.parse(readFileSync(join(config.dataDir, 'weather.json'), 'utf8'));
+    const current = await fetchWeather(city);
+    if (current) weather = current;
+    else log('Invalid weather configuration or response');
   } catch (e) {
-    if (status) log(`status: ${e.message}`);
-    status = null;
+    if (e.code === 'ENOENT') weather = null;
+    else log('Weather unavailable');
   }
 }
 
 function snapshot(now = new Date()) {
   return buildPayload({
-    label: config.label, version, status, now,
+    label: config.label, version, now, weather,
+    latest: reader.latestModel(), claudeWindow: config.claudeWindow,
+    quota: readLimits(join(config.dataDir, 'limits.json')), codex: codex.snapshot(now),
     sessions: reader.summaries(now, openIds), today: reader.today(now),
   });
 }
@@ -78,7 +85,7 @@ async function send() {
   try {
     const body = JSON.stringify({ ...JSON.parse(json), sent_at: new Date().toISOString() });
     const r = await fetch(`${config.haUrl}/api/webhook/${config.webhookId}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(10_000),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: AbortSignal.timeout(10_000), redirect: 'error',
     });
     if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
     lastSent = json;
@@ -87,8 +94,9 @@ async function send() {
     sendError = null;
     return true;
   } catch (e) {
-    if (e.message !== sendError) log(`send: ${e.message}`);
-    sendError = e.message;
+    const reason = /^Home Assistant answered [0-9]{3}$/.test(e.message) ? e.message : 'Connection failed';
+    if (reason !== sendError) log('send: ' + reason);
+    sendError = reason;
     return false;
   } finally {
     inFlight = false;
@@ -103,39 +111,46 @@ function scheduleSend() {
   scheduled = setTimeout(send, wait);
 }
 
-// Unexpected failure: log and exit non-zero; the scheduled task starts the collector again.
-process.on('uncaughtException', (e) => { log(`failure: ${e?.stack ?? e}`); process.exit(1); });
-process.on('unhandledRejection', (e) => { log(`failure: ${e?.stack ?? e}`); process.exit(1); });
+// Raw errors can contain webhook URLs or fragments of local session files.
+for (const event of ['uncaughtException', 'unhandledRejection']) {
+  process.on(event, () => { log('Collector stopped: ' + event); process.exit(1); });
+}
 
 // One collector per machine: the scheduled task retries every 5 min and exits quietly if one is running.
 if (!ONCE && !(await acquireLock(LOCK_PORT))) process.exit(0);
 
-await reader.readAll();
-try { openIds = verifier.open(); } catch (e) { log(`open sessions: ${e.message}`); }
-await pollStatus();
+await Promise.all([reader.readAll(), codex.readAll(), pollWeather()]);
+codex.prune();
+try { openIds = verifier.open(); } catch { log('Session registry unavailable'); }
 
 if (ONCE) {
-  const ok = await send();
-  process.exit(ok ? 0 : 1);
+  process.exitCode = (await send()) ? 0 : 1;
+} else {
+  await run();
 }
 
-log(`started (version ${version}, machine ${config.label})`);
-await send();
-reader.watch(scheduleSend, 400, (e) => log(`watch: ${e?.code ?? e?.message ?? e}`));
-// Resend even without changes: Home Assistant answers 200 to a webhook that is not registered yet
-// (right after a restart) and the post is lost silently. It doubles as a heartbeat for the screen.
-setInterval(() => { lastSent = ''; scheduleSend(); }, RESEND_MS);
-setInterval(async () => { await pollStatus(); scheduleSend(); }, STATUS_MS);
-setInterval(async () => {
-  try { await reader.reconcile(); } catch (e) { log(`re-read: ${e.message}`); }
-  reader.prune();
-  scheduleSend();
-}, TICK_MS);
-let openSignature = JSON.stringify([...(openIds ?? [])].sort());
-setInterval(() => {
-  try {
-    openIds = verifier.open();
-    const next = JSON.stringify([...(openIds ?? [])].sort());
-    if (next !== openSignature) { openSignature = next; scheduleSend(); }
-  } catch (e) { log(`open sessions: ${e.message}`); }
-}, OPEN_SESSIONS_MS);
+async function run() {
+  log(`started (version ${version}, machine ${config.label})`);
+  await send();
+  for (const source of [reader, codex]) {
+    source.watch(scheduleSend, 400, () => log('Watch unavailable, retrying'));
+  }
+  // Resend even without changes: Home Assistant answers 200 to a webhook that is not registered yet
+  // (right after a restart) and the post is lost silently. It doubles as a heartbeat for the screen.
+  setInterval(() => { lastSent = ''; scheduleSend(); }, RESEND_MS);
+  setInterval(async () => { await pollWeather(); scheduleSend(); }, WEATHER_MS);
+  setInterval(async () => {
+    try { await Promise.all([reader.reconcile(), codex.reconcile()]); } catch { log('Re-read failed'); }
+    codex.prune();
+    reader.prune();
+    scheduleSend();
+  }, TICK_MS);
+  let openSignature = JSON.stringify([...(openIds ?? [])].sort());
+  setInterval(() => {
+    try {
+      openIds = verifier.open();
+      const next = JSON.stringify([...(openIds ?? [])].sort());
+      if (next !== openSignature) { openSignature = next; scheduleSend(); }
+    } catch { log('Session registry unavailable'); }
+  }, OPEN_SESSIONS_MS);
+}

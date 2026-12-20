@@ -1,4 +1,39 @@
+# Dependencies and test output
 node_modules/
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
 *.log
+*.tmp
+*.bak
+*.swp
+
+# Per-machine settings, webhook IDs and local activity
 .env
+.env.*
+!.env.example
+.claude-code-ha/
+.claude/
+.codex/
+.credentials.json
+credentials.json
+auth.json
+config.json
+limits.json
+weather.json
+secrets.yaml
+secrets.yml
+.storage/
+*.jsonl
+*.pem
+*.key
+*.pfx
+webhook-id
+
+# Editor and OS files
+.vscode/
+.idea/
 .DS_Store
+Thumbs.db
+Desktop.ini

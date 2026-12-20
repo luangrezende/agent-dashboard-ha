@@ -5,14 +5,15 @@
 #       lovelace-claude-code:
 #         mode: yaml
 #         filename: claude-code-dashboard.yaml
-#         title: Claude Code
+#         title: Claude Code & Codex
 #         icon: mdi:robot
 #         show_in_sidebar: true
 views:
-  - title: Claude Code
+  - title: Claude Code & Codex
     path: claude-code
     type: panel
     cards:
       - type: iframe
+        # Example for a kiosk: /local/claude-code.html?lang=pt-BR&tz=America/Sao_Paulo
         url: /local/claude-code.html
         aspect_ratio: "2:1"
