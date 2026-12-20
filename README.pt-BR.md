@@ -1,14 +1,18 @@
-# agent-dashboard-ha
+# Agent Dashboard para Home Assistant
 
 [English](README.md)
 
-Acompanhe Claude Code e Codex no Home Assistant. A tela mostra modelo, esforço, contexto, consumo e tempo até a renovação das cotas. Funciona em navegador, tablet ou Echo Show que já exiba o painel do HA.
+Acompanhe Claude Code e Codex lado a lado no Home Assistant. Veja quais modelos estão ativos, quanto contexto usam e quando as cotas serão renovadas.
 
-![Painel com duas cotas, gráfico por hora e três modelos, incluindo o Opus com esforços diferentes em dois computadores](docs/images/dashboard.png)
+[Testar a tela](#início-rápido) · [Conectar ao Home Assistant](#instalação) · [Referência do coletor](docs/reference.md)
 
-*Dados fictícios. A interface também está disponível em português.*
+<p align="center">
+  <img src="docs/images/dashboard.gif" width="600" alt="Painel com cotas, tokens por hora e três modelos com indicadores de esforço separados">
+</p>
 
-## O que aparece na tela
+A animação simula o uso em dois computadores. A demonstração funciona sem conta ou webhook e também está disponível em português.
+
+## O que faz
 
 - Até três modelos distintos, com prioridade para os mais recentes em atividade. Se o esforço variar entre PCs, cada conjunto de barrinhas identifica a máquina.
 - Contexto da execução mais recente de cada modelo. Quando o provedor está ocioso, a tela pode indicar o último modelo e a hora de uso.
@@ -18,9 +22,7 @@ Acompanhe Claude Code e Codex no Home Assistant. A tela mostra modelo, esforço,
 
 ## Início rápido
 
-Use Git e Node.js 20.1 ou superior. Para dados reais, tenha o Home Assistant na rede local e pelo menos um PC com Claude Code ou Codex. Não há dependências npm para instalar.
-
-### 1. Teste a tela
+Use Git e Node.js 20.1 ou superior. Não é preciso instalar pacotes npm.
 
 ```sh
 git clone https://github.com/luangrezende/agent-dashboard-ha.git
@@ -30,7 +32,11 @@ npm run demo
 
 Abra a [demonstração em português](http://127.0.0.1:4173/?lang=pt-BR). Ela usa dados fictícios e só atende no computador local. Encerre com Ctrl+C.
 
-### 2. Crie o sensor e o painel
+## Instalação
+
+Para exibir seus dados, use o Home Assistant na mesma rede de um PC com Claude Code ou Codex. Cada computador envia dados para um webhook próprio.
+
+### 1. Crie o sensor e o painel
 
 1. Gere um identificador longo e aleatório em um gerenciador de senhas. No `secrets.yaml` do HA, crie a chave `claude_code_webhook_main` com esse valor. Guarde o identificador para o instalador.
 2. Incorpore [ha/configuration.yaml](ha/configuration.yaml) ao `configuration.yaml` do HA. Se já houver `template:` ou `recorder:`, junte o conteúdo sob as chaves existentes. Mantenha `local_only: true`.
@@ -53,7 +59,7 @@ lovelace:
 
 Para usar só um cartão, cole [ha/lovelace-card.yaml](ha/lovelace-card.yaml) no editor de um cartão Markdown.
 
-### 3. Instale o coletor
+### 2. Instale o coletor
 
 No Windows, abra o PowerShell como administrador com o mesmo usuário que executa as ferramentas de IA. Entre na pasta clonada, ajuste o endereço do HA e rode o instalador.
 
@@ -65,7 +71,7 @@ Informe o identificador do webhook no campo oculto. O instalador salva a configu
 
 No Linux e no macOS, crie `~/.claude-code-ha/config.json` com `haUrl`, `webhookId` e `label`. Use `node src/collector.mjs --once` para enviar uma leitura e `node src/collector.mjs` para manter a coleta. Veja o [exemplo de configuração](docs/reference.md#manual-setup).
 
-### 4. Confira o resultado
+### 3. Confira o resultado
 
 Faça uma tarefa no Claude Code ou no Codex. Em **Ferramentas de desenvolvedor → Estados**, confira `sensor.claude_code_main`. O atributo `sent_at` deve avançar a cada minuto e `version` deve mostrar `0.4.0`. Uma resposta HTTP 200 sozinha não comprova que o HA registrou o webhook.
 
@@ -99,6 +105,10 @@ Reinicie o coletor. A consulta ao [Open-Meteo](https://open-meteo.com/) envia ap
 ### Segundo computador
 
 Duplique o bloco de gatilho e sensor no HA com outro segredo de webhook, nome, `unique_id` e `default_entity_id`, por exemplo `sensor.claude_code_laptop`. Mantenha o prefixo `sensor.claude_code_`. Recarregue as entidades de modelo ou reinicie o HA. Repita a instalação no segundo PC com outro `-Label`. Use o mesmo fuso nos PCs. A tela considera uma conta compartilhada por provedor.
+
+## Como funciona
+
+O coletor lê os registros locais conforme chegam novas linhas. Envia ao Home Assistant um resumo por webhook. O painel lê o estado dos sensores na sessão já autenticada do navegador.
 
 ## Privacidade
 

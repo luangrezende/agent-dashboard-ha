@@ -1,29 +1,27 @@
-# agent-dashboard-ha
+# Agent Dashboard for Home Assistant
 
 [Português](README.pt-BR.md)
 
-[![CI](https://github.com/luangrezende/agent-dashboard-ha/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/agent-dashboard-ha/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+Put Claude Code and Codex side by side on a Home Assistant display. Check which models are running, how much context they use and when your limits reset.
 
-See Claude Code and Codex side by side on a Home Assistant dashboard. Check model effort, context and time to the next quota reset from a wall display or an Echo Show that already displays Home Assistant.
+[Run the demo](#quick-start) · [Connect Home Assistant](#installation) · [Collector reference](docs/reference.md)
 
-![Sample dashboard showing Claude and Codex limits, hourly output and three models with effort meters for two computers](docs/images/dashboard.png)
+<p align="center">
+  <img src="docs/images/dashboard.gif" width="600" alt="Dashboard with quota meters, an hourly token chart and three models with separate effort indicators">
+</p>
 
-*Sample data. Run `npm run demo` to try the page locally.*
+The animation uses simulated activity from two computers. You can preview the dashboard without an account or webhook.
 
 ## What it does
 
-- Shows up to three distinct models, prioritizing recent activity. If a model runs at different effort levels, each meter names the computer.
-- Shows context from the latest matching execution. Between tasks, a provider can show its last model with the time of last use.
+- Shows up to three recent models. If the same model runs at different effort levels, the meters identify each computer.
+- Displays context usage and available quota windows. The white marker shows the elapsed share of the window.
 - Charts hourly output tokens across computers. The chart resets at local midnight.
-- Displays reported quota windows, usage percentages and reset times. White markers indicate elapsed time in each window. Claude limits require the optional [status line setup](#claude-limits).
-- Supports optional weather from Open-Meteo.
+- Adds optional local weather through Open-Meteo.
 
 ## Quick start
 
-Use Git and Node.js 20.1 or newer. For live data, use Home Assistant on the same network and Claude Code or Codex. There are no npm dependencies to install.
-
-### 1. Preview the dashboard
+Use Git and Node.js 20.1 or newer. There are no npm packages to install.
 
 ```sh
 git clone https://github.com/luangrezende/agent-dashboard-ha.git
@@ -33,7 +31,11 @@ npm run demo
 
 Open [the demo](http://127.0.0.1:4173/) or [the Portuguese demo](http://127.0.0.1:4173/?lang=pt-BR). It binds to loopback and uses sample data. Stop it with Ctrl+C.
 
-### 2. Add the sensor and dashboard
+## Installation
+
+To show your own data, run Home Assistant on the same network as a computer with Claude Code or Codex. Each computer reports to its own webhook.
+
+### 1. Add the sensor and dashboard
 
 1. Generate a long random webhook ID in a password manager. Save it in `secrets.yaml` under `claude_code_webhook_main` and keep the value for the installer.
 2. Merge [ha/configuration.yaml](ha/configuration.yaml) into `<config>/configuration.yaml`. Keep one `template:` and one `recorder:` section. Keep `local_only: true`.
@@ -53,7 +55,7 @@ lovelace:
 
 Open `/lovelace-claude-code/claude-code` on your HA server. The iframe reads the authenticated HA page on the same origin. Opening the HTML directly leaves it waiting for HA. For a simpler display, use the [Markdown card](ha/lovelace-card.yaml).
 
-### 3. Start the collector
+### 2. Start the collector
 
 From the checkout, run an elevated PowerShell as the Windows user who runs the coding tools. Replace the server address.
 
@@ -63,7 +65,7 @@ From the checkout, run an elevated PowerShell as the Windows user who runs the c
 
 Enter the webhook ID at the hidden prompt. The installer saves the configuration, sends a test report and starts the `ClaudeCodeHA` task. Keep the checkout in place. See [manual setup](docs/reference.md#manual-setup) for Linux, macOS or foreground use.
 
-### 4. Verify the report
+### 3. Verify the report
 
 Run a task in either coding tool. Open **Developer Tools → States** in HA and inspect `sensor.claude_code_main`. Check that `sent_at` advances within a minute and `version` reads `0.4.0`. An HTTP 200 alone cannot confirm that HA registered the webhook.
 
@@ -88,7 +90,7 @@ Start a new Claude Code session. The command displays limits in your terminal an
 
 - Create `weather.json` in the [data directory](docs/reference.md#manual-setup) on one computer. Use public city-centre coordinates, for example `{"city":"Lisbon","latitude":38.72,"longitude":-9.14}`. Restart the collector. [Open-Meteo](https://open-meteo.com/) receives the coordinates every 15 minutes. Readings expire after an hour.
 - English and the browser time zone are the defaults. For a Portuguese kiosk, change the iframe URL to `/local/claude-code.html?lang=pt-BR&tz=America/Sao_Paulo`.
-- For another PC, duplicate the webhook trigger and sensor block. Give it a new secret, name, unique ID and entity ID under `sensor.claude_code_`. Reload the templates and repeat step 3 with a distinct label. Use one time zone across computers and one shared account per provider.
+- For another PC, duplicate the webhook trigger and sensor block. Give it a new secret, name, unique ID and entity ID under `sensor.claude_code_`. Reload the templates and repeat step 2 with a distinct label. Use one time zone across computers and one shared account per provider.
 
 ## How it works
 
