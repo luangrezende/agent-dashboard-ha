@@ -1,8 +1,8 @@
-# claude-code-ha
+# agent-dashboard-ha
 
 [Português](README.pt-BR.md)
 
-[![CI](https://github.com/luangrezende/claude-code-ha/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/claude-code-ha/actions/workflows/ci.yml)
+[![CI](https://github.com/luangrezende/agent-dashboard-ha/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/agent-dashboard-ha/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 See Claude Code and Codex side by side on a Home Assistant dashboard. Check model effort, context and time to the next quota reset from a wall display or an Echo Show that already displays Home Assistant.
@@ -26,8 +26,8 @@ Use Git and Node.js 20.1 or newer. For live data, use Home Assistant on the same
 ### 1. Preview the dashboard
 
 ```sh
-git clone https://github.com/luangrezende/claude-code-ha.git
-cd claude-code-ha
+git clone https://github.com/luangrezende/agent-dashboard-ha.git
+cd agent-dashboard-ha
 npm run demo
 ```
 
@@ -77,7 +77,7 @@ Claude Code can send quota data to a [status line command](https://code.claude.c
 {
   "statusLine": {
     "type": "command",
-    "command": "node \"C:/tools/claude-code-ha/scripts/statusline.mjs\""
+    "command": "node \"C:/tools/agent-dashboard-ha/scripts/statusline.mjs\""
   }
 }
 ```
@@ -97,6 +97,8 @@ A Node.js collector reads local JSONL files incrementally and posts summaries to
 The report includes machine labels and model activity. Prompts, replies, titles, project names, commands and raw logs stay off the webhook. See the [data reference](docs/reference.md) for exact fields and limitations. This project is independent of Anthropic and OpenAI.
 
 ## Updating
+
+If you cloned `claude-code-ha`, keep the checkout in place and run `git remote set-url origin https://github.com/luangrezende/agent-dashboard-ha.git` for an HTTPS clone. Existing settings, sensor IDs and scheduled tasks still work.
 
 1. Back up the HA YAML and local settings. Run `git pull --ff-only` in the checkout on each computer.
 2. Copy both files from `ha/www/` again. When upgrading from 0.3, review the YAML changes and replace the optional Markdown card. Preserve existing webhook IDs and sensor names.

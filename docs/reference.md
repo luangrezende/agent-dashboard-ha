@@ -38,7 +38,7 @@ Environment variables override the file. A Windows task may have a different env
 ```sh
 #!/bin/sh
 input=$(cat)
-printf '%s' "$input" | node "$HOME/tools/claude-code-ha/scripts/statusline.mjs" >/dev/null
+printf '%s' "$input" | node "$HOME/tools/agent-dashboard-ha/scripts/statusline.mjs" >/dev/null
 printf '%s' "$input" | "$HOME/.claude/my-existing-statusline.sh"
 ```
 

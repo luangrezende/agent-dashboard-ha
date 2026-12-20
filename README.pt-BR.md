@@ -1,4 +1,4 @@
-# claude-code-ha
+# agent-dashboard-ha
 
 [English](README.md)
 
@@ -23,8 +23,8 @@ Use Git e Node.js 20.1 ou superior. Para dados reais, tenha o Home Assistant na 
 ### 1. Teste a tela
 
 ```sh
-git clone https://github.com/luangrezende/claude-code-ha.git
-cd claude-code-ha
+git clone https://github.com/luangrezende/agent-dashboard-ha.git
+cd agent-dashboard-ha
 npm run demo
 ```
 
@@ -79,7 +79,7 @@ O Codex informa limites nos eventos locais quando estão disponíveis. Para o Cl
 {
   "statusLine": {
     "type": "command",
-    "command": "node \"C:/tools/claude-code-ha/scripts/statusline.mjs\""
+    "command": "node \"C:/tools/agent-dashboard-ha/scripts/statusline.mjs\""
   }
 }
 ```
@@ -105,6 +105,8 @@ Duplique o bloco de gatilho e sensor no HA com outro segredo de webhook, nome, `
 O coletor lê registros locais e envia ao HA os campos do [resumo de atividade](docs/reference.md#sensor). Comandos, conversas, nomes de projetos e títulos ficam fora do envio. O coletor não lê as credenciais dos provedores. Proteja a pasta de dados, pois o identificador do webhook fica em texto simples no arquivo de configuração.
 
 ## Atualização
+
+Se você clonou `claude-code-ha` por HTTPS, mantenha a pasta atual e rode `git remote set-url origin https://github.com/luangrezende/agent-dashboard-ha.git`. As configurações, os sensores e a tarefa agendada continuam funcionando.
 
 1. Faça uma cópia dos arquivos YAML e das configurações locais. Em cada PC, entre no repositório e rode `git pull --ff-only`.
 2. Copie de novo os dois arquivos de `ha/www/` para `<config>/www/`. Se veio da versão 0.3, revise os exemplos YAML e o cartão Markdown. Preserve seus identificadores de webhook e de entidade.
